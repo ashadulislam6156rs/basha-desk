@@ -36,7 +36,7 @@ These major versions follow `docs/04_TRD.md` §1.2. Install the latest compatibl
 | UI runtime | `react`, `react-dom` | 19.x | Component runtime |
 | Language | `typescript` | 5.9+ | Strict type safety |
 | Styling | `tailwindcss`, `@tailwindcss/postcss` | 4.x | Utility styling and design tokens |
-| UI components | shadcn/ui + Radix UI | Current compatible | Accessible, reusable primitives |
+| UI components | shadcn/ui + Base UI | Current compatible | Accessible, reusable primitives |
 | Icons | `lucide-react` | Latest compatible | Consistent icon set |
 | Forms | `react-hook-form` | 7.x | Form state and validation UX |
 | Validation | `zod` | 4.x | Shared client/server schemas |
@@ -50,9 +50,28 @@ These major versions follow `docs/04_TRD.md` §1.2. Install the latest compatibl
 | Dates | `date-fns`, `date-fns-tz` | 4.x | Date formatting and timezone handling |
 | PWA | `@serwist/next` | Latest compatible stable | Service worker and installability |
 
-### Important implementation rule
+### Server-first App Router rule — mandatory
 
-Use **React Server Components by default**. Add `"use client"` only to components that require browser interaction, local state, effects, or event handlers. Do not turn entire route trees into client components unnecessarily.
+Everything inside `src/app/` is server-only. A file under `src/app/` must **never** contain `"use client"`, including `page.tsx`, `layout.tsx`, `loading.tsx`, `error.tsx`, `not-found.tsx`, route groups, and route handlers.
+
+Use `src/app/` only for route composition, server data loading, metadata, route-level loading/error boundaries, and server-side access checks. When a page needs browser interaction, import a small client component from `src/features/`, `src/components/client/`, or `src/providers/`. Those imported leaf components may use `"use client"`; the route file itself remains a Server Component.
+
+```tsx
+// src/app/(workspace)/workspace/properties/page.tsx — Server Component
+import { PropertyTableClient } from "@/features/properties/components/property-table-client";
+import { getProperties } from "@/features/properties/api/get-properties";
+
+export default async function PropertiesPage() {
+  const initialData = await getProperties();
+  return <PropertyTableClient initialData={initialData} />;
+}
+```
+
+```tsx
+// src/features/properties/components/property-table-client.tsx — client leaf
+"use client";
+// hooks, browser event handlers, React Hook Form, TanStack Query and Zustand belong here.
+```
 
 ## 3. Additional recommended packages
 
@@ -81,7 +100,7 @@ These are implementation recommendations, not all explicitly locked in the sourc
 | `openapi-typescript` | Generate TypeScript API types if the backend publishes an OpenAPI document |
 | `openapi-fetch` | Typed API client when using generated OpenAPI types |
 
-`sharp` is generally handled by Next.js image optimization deployment requirements; add/configure it only if the chosen deployment target requires it. Do not add a second component framework such as MUI, Ant Design, or Bootstrap alongside shadcn/ui.
+`sharp` is generally handled by Next.js image optimization deployment requirements; add/configure it only if the chosen deployment target requires it. Use the shadcn **Base UI** library selection for this project. Do not add a second component framework such as MUI, Ant Design, or Bootstrap alongside shadcn/ui.
 
 ## 4. Installation
 
@@ -169,17 +188,17 @@ bashadesk/
 ├── apps/
 │   ├── web/                         # Next.js 16 frontend
 │   │   ├── src/
-│   │   │   ├── app/
-│   │   │   │   ├── (marketing)/     # Public SEO pages
+│   │   │   ├── app/                 # Server-only: NEVER add "use client" here
+│   │   │   │   ├── (PublicLayout)/  # Public SEO pages; server layout
 │   │   │   │   │   ├── page.tsx
 │   │   │   │   │   ├── pricing/
 │   │   │   │   │   ├── features/
 │   │   │   │   │   ├── about/
 │   │   │   │   │   └── contact/
-│   │   │   │   ├── (platform)/      # Basha Desk operator/admin surface
+│   │   │   │   ├── (DashboardLayout)/ # Workspace + platform shells; server layouts
 │   │   │   │   │   ├── layout.tsx
 │   │   │   │   │   └── platform/
-│   │   │   │   ├── (workspace)/     # Tenant property/rental software
+│   │   │   │   ├── (WorkspaceLayout)/ # Tenant property/rental software
 │   │   │   │   │   ├── layout.tsx
 │   │   │   │   │   └── workspace/
 │   │   │   │   │       ├── dashboard/
@@ -195,7 +214,7 @@ bashadesk/
 │   │   │   │   │       ├── notices/
 │   │   │   │   │       ├── reports/
 │   │   │   │   │       └── settings/
-│   │   │   │   ├── (portal)/        # Renter-facing portal
+│   │   │   │   ├── (PortalLayout)/  # Renter-facing portal
 │   │   │   │   │   ├── layout.tsx
 │   │   │   │   │   └── portal/
 │   │   │   │   └── api/             # Only lightweight web callbacks/health as needed
@@ -215,7 +234,9 @@ bashadesk/
 │   │   │   │   ├── notices/
 │   │   │   │   ├── reports/
 │   │   │   │   └── platform/
-│   │   │   ├── components/          # Web-only composition/layout components
+│   │   │   ├── components/
+│   │   │   │   ├── server/          # Server-safe shared composition components
+│   │   │   │   └── client/          # Interactive leaf components; "use client" permitted
 │   │   │   ├── hooks/               # Web-only hooks
 │   │   │   ├── lib/
 │   │   │   │   ├── api-client/
@@ -278,9 +299,10 @@ bashadesk/
 
 | Folder | Responsibility |
 |---|---|
-| `app/` | Route definitions, layouts, loading/error boundaries, metadata |
+| `app/` | **Server-only** route definitions, layouts, loading/error boundaries, metadata, server data loading; `"use client"` forbidden |
 | `features/<module>/` | Module-specific components, hooks, API functions, schemas |
-| `components/` | Shared web-only layout and composition components |
+| `components/server/` | Shared server-safe layout and composition components |
+| `components/client/` | Shared interactive leaf components; `"use client"` permitted here only when needed |
 | `lib/api-client/` | API client, request handling, response normalization |
 | `lib/query/` | Query client and query key conventions |
 | `lib/drafts/` | Dexie database, tenant/user-scoped draft repository, migrations and expiry cleanup |
@@ -394,7 +416,7 @@ Use the complete locked palette and semantic status colors from `03_UI_Spec.md`;
 
 ### Typography
 
-Load fonts with `next/font` (self-hosted):
+Self-host the approved fonts with Fontsource packages. The application must not depend on a Google Fonts request during a production build:
 
 - Baloo Da 2: display/marketing headings only.
 - Hind Siliguri: Bengali UI/body.
@@ -402,6 +424,8 @@ Load fonts with `next/font` (self-hosted):
 - JetBrains Mono: reference IDs.
 
 Use the weights and fallbacks specified in `03_UI_Spec.md`. Do not use the display font for tables, forms, or financial numbers.
+
+The application has exactly these approved font tokens: `font-brand`, `font-bangla`, `font-latin`, and `font-mono`. Do not import or use any other font family. `font-brand` is reserved for brand/marketing headings and follows the Basha Desk wordmark style; regular UI defaults to `font-bangla` with the Latin fallback.
 
 ### Responsive and accessibility rules
 

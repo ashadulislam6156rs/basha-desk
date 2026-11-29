@@ -81,6 +81,8 @@ TypeScript strict · pnpm + Turborepo · Next.js (App Router) + React + Tailwind
 ## 7. Code & UI conventions
 
 - Frontend work must follow `BashaDesk-Frontend-README.md`. Long create/edit forms use React Hook Form + Dexie/IndexedDB draft persistence for approved non-sensitive data; follow its tenant/user scoping, logout, expiry, restore, and no-offline-submit rules.
+- `frontend/src/app/**` is server-only: never add `"use client"` there, including pages, layouts, loading/error boundaries, route groups, or route handlers. Put interactive client leaves in `frontend/src/features/**`, `frontend/src/components/client/**`, or `frontend/src/providers/**` and import them into server route files.
+- Frontend colors must use the semantic Basha Desk tokens from `frontend/src/app/globals.css`; raw color values in components are forbidden. Use only `font-brand` (Baloo Da 2), `font-bangla` (Hind Siliguri), `font-latin` (Inter), or `font-mono` (JetBrains Mono); do not import another font family.
 - Folder structure and naming exactly as TRD §3. `apps/*` import only from `packages/*`.
 - Controllers thin, business logic in services, SQL only in repositories. Modules call each other through public services only.
 - Domain errors via `DomainError(code)` → RFC 9457 problem+json. No bare `throw new Error`.

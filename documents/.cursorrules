@@ -66,6 +66,8 @@ Do NOT add any dependency/technology not in TRD. Propose it, wait for approval, 
 
 ## CODE & UI CONVENTIONS
 - Frontend work must follow `BashaDesk-Frontend-README.md`. Long create/edit forms use React Hook Form + Dexie/IndexedDB draft persistence for approved non-sensitive data; follow its tenant/user scoping, logout, expiry, restore, and no-offline-submit rules.
+- `frontend/src/app/**` is server-only: `"use client"` is forbidden in all route files, pages, layouts, loading/error boundaries, route groups, and route handlers. Interactive leaf components belong in `frontend/src/features/**`, `frontend/src/components/client/**`, or `frontend/src/providers/**`.
+- Frontend colors must use the semantic Basha Desk tokens from `frontend/src/app/globals.css`; raw color values in components are forbidden. Use only `font-brand` (Baloo Da 2), `font-bangla` (Hind Siliguri), `font-latin` (Inter), or `font-mono` (JetBrains Mono); do not import another font family.
 - Folder layout and naming exactly per TRD section 3; apps/* import only packages/*.
 - Thin controllers, logic in services, SQL in repositories; modules talk via public services only.
 - Every backend module uses `*.routes.ts` for route wiring, `*.controller.ts` for HTTP request/response mapping, `*.service.ts` for business and database work, `*.validation.ts` for Zod/input validation, and `*.middleware.ts` for module guards when needed.

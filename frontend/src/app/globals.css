@@ -1,0 +1,152 @@
+@import "@fontsource/baloo-da-2/600.css";
+@import "@fontsource/baloo-da-2/700.css";
+@import "@fontsource/baloo-da-2/800.css";
+@import "@fontsource/hind-siliguri/400.css";
+@import "@fontsource/hind-siliguri/500.css";
+@import "@fontsource/hind-siliguri/600.css";
+@import "@fontsource/hind-siliguri/700.css";
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/inter/700.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+@import "@fontsource/jetbrains-mono/600.css";
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Components use semantic tokens only. No raw colours or unapproved fonts. */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --font-sans: "Hind Siliguri", Inter, sans-serif;
+  --font-brand: "Baloo Da 2", sans-serif;
+  --font-bangla: "Hind Siliguri", sans-serif;
+  --font-latin: Inter, sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+}
+
+:root {
+  --background: #f7faf9;
+  --foreground: #0f1f1e;
+  --card: #ffffff;
+  --card-foreground: #0f1f1e;
+  --popover: #ffffff;
+  --popover-foreground: #0f1f1e;
+  --primary: #114f4d;
+  --primary-hover: #0b3b39;
+  --primary-foreground: #ffffff;
+  --secondary: #e9f1ef;
+  --secondary-foreground: #114f4d;
+  --muted: #edf4f2;
+  --muted-foreground: #58716e;
+  --accent: #e6a34b;
+  --accent-foreground: #2c1b05;
+  --destructive: #b42318;
+  --destructive-foreground: #ffffff;
+  --border: #cfe0dc;
+  --input: #c2d5d0;
+  --ring: #4fc3b8;
+  --chart-1: #114f4d;
+  --chart-2: #e6a34b;
+  --chart-3: #278c83;
+  --chart-4: #77b7ad;
+  --chart-5: #a66b20;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #0f1f1e;
+  --sidebar-primary: #114f4d;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e9f1ef;
+  --sidebar-accent-foreground: #114f4d;
+  --sidebar-border: #cfe0dc;
+  --sidebar-ring: #4fc3b8;
+  --radius: 0.75rem;
+}
+
+.dark {
+  --background: #0a1514;
+  --foreground: #e5f0ee;
+  --card: #102120;
+  --card-foreground: #e5f0ee;
+  --popover: #102120;
+  --popover-foreground: #e5f0ee;
+  --primary: #4fc3b8;
+  --primary-hover: #7ad7ce;
+  --primary-foreground: #08201e;
+  --secondary: #163431;
+  --secondary-foreground: #d8f2ed;
+  --muted: #18312f;
+  --muted-foreground: #a7c0bc;
+  --accent: #f2bb6b;
+  --accent-foreground: #2c1b05;
+  --destructive: #f59a91;
+  --destructive-foreground: #3b0905;
+  --border: #294642;
+  --input: #355752;
+  --ring: #7ad7ce;
+  --chart-1: #4fc3b8;
+  --chart-2: #f2bb6b;
+  --chart-3: #8ddbd2;
+  --chart-4: #2e887f;
+  --chart-5: #c17d26;
+  --sidebar: #102120;
+  --sidebar-foreground: #e5f0ee;
+  --sidebar-primary: #4fc3b8;
+  --sidebar-primary-foreground: #08201e;
+  --sidebar-accent: #18312f;
+  --sidebar-accent-foreground: #e5f0ee;
+  --sidebar-border: #294642;
+  --sidebar-ring: #7ad7ce;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    @apply font-sans;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+}

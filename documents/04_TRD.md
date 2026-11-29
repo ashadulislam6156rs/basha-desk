@@ -198,6 +198,8 @@ HTTP → Fastify
 
 **Tenant auth/profile API (MVP):** `POST /api/v1/auth/login` (`identifier`, `password`), `GET /api/v1/auth/profile`, `PATCH /api/v1/auth/profile` (name/locale/theme), `POST /api/v1/auth/logout`। Tenant host registered active `tenant_domains` থেকে resolve হবে; host/session mismatch-এ session revoke করে 401। Development-এ শুধু `NODE_ENV=development` হলে `X-Tenant-Slug` header দিয়ে workspace নির্বাচন করা যায়। Tenant-scoped query `withTenantTransaction()` দিয়ে transaction-local `app.tenant_id` সেট করবে। Profile/login response `Cache-Control: no-store`; password/session hash কখনো profile-এ ফেরত যাবে না। Profile/logout state change-এ configured CORS origin + `X-Requested-With: XMLHttpRequest` check বাধ্যতামূলক।
 
+**Tenant access API (MVP):** authenticated workspace API-গুলো `/api/v1/access` এর নিচে। `GET /permissions`, `GET/POST /roles`, `PATCH/DELETE /roles/:id`, `GET /users`, `PUT /users/:userId/access`, `PATCH /users/:userId/status`, `GET/POST /invites`, `DELETE /invites/:id` role ও staff-user permission দিয়ে সুরক্ষিত। প্রতিটি list API shared `page/pageSize/search/sort/order` contract মেনে চলে। System role read-only; custom role কেবল নিজের tenant-এ তৈরি/পরিবর্তন/মোছা যায়। Role create/update এবং user role assignment-এ caller-এর permission-এর বাইরে কোনো permission দেওয়া যায় না। Role/scope change বা staff deactivate হলে active session revoke হয়; শেষ active Owner demote/deactivate করা যায় না। নতুন staff-এর `POST /api/v1/access/invites/accept` একটি public, single-use, 72-hour invite token গ্রহণ করে; token hash-ই কেবল database-এ সংরক্ষিত হয়।
+
 ### 2.5 টাকার নিয়ম (কঠোর)
 
 1. DB: `NUMERIC(14,2)`; কোডে `decimal.js` বা integer paisa; **JS `number` দিয়ে টাকার গণনা নিষেধ।**
