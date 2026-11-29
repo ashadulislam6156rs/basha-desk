@@ -377,6 +377,8 @@ Every tenant-scoped query key must include the validated tenant identity/context
 
 Never rely on a client-provided tenant ID as authorization. The backend must derive/validate tenant access from the authenticated session and request host/context. Clear or invalidate tenant-scoped cache on logout, tenant switch, or session change.
 
+For local development only, `NEXT_PUBLIC_DEVELOPMENT_TENANT_SLUG` (or the login form's development workspace field) sends `X-Tenant-Slug`, matching the backend's development-only resolver. It is a local routing aid and never grants authorization; production derives the tenant from the request host.
+
 Never place private tenant data in a shared public cache. Configure server caching deliberately for authenticated and tenant-specific responses.
 
 ## 8. Forms and validation
