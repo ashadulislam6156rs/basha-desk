@@ -41,19 +41,35 @@ function requestMetadata(request: Parameters<RequestHandler>[0]) {
   return { ip: request.ip, requestId: String(request.id) };
 }
 
-export const permissionListController: RequestHandler = async (request, response) => {
-  const query = parseListQuery(request.query, ["module", "action", "sortOrder", "code"], "sortOrder", "asc");
+export const permissionListController: RequestHandler = async (
+  request,
+  response,
+) => {
+  const query = parseListQuery(
+    request.query,
+    ["module", "action", "sortOrder", "code"],
+    "sortOrder",
+    "asc",
+  );
   const result = await listPermissions(response.locals.tenantContext.id, query);
   response.json(result);
 };
 
 export const roleListController: RequestHandler = async (request, response) => {
-  const query = parseListQuery(request.query, ["code", "nameBn", "nameEn", "createdAt"], "code", "asc");
+  const query = parseListQuery(
+    request.query,
+    ["code", "nameBn", "nameEn", "createdAt"],
+    "code",
+    "asc",
+  );
   const result = await listRoles(response.locals.tenantContext.id, query);
   response.json(result);
 };
 
-export const roleCreateController: RequestHandler = async (request, response) => {
+export const roleCreateController: RequestHandler = async (
+  request,
+  response,
+) => {
   const role = await createCustomRole(
     response.locals.tenantContext.id,
     currentActor(response),
@@ -63,7 +79,10 @@ export const roleCreateController: RequestHandler = async (request, response) =>
   response.status(201).json({ data: role });
 };
 
-export const roleUpdateController: RequestHandler = async (request, response) => {
+export const roleUpdateController: RequestHandler = async (
+  request,
+  response,
+) => {
   const role = await updateCustomRole(
     response.locals.tenantContext.id,
     parseUuid(request.params.id, "role ID"),
@@ -74,7 +93,10 @@ export const roleUpdateController: RequestHandler = async (request, response) =>
   response.json({ data: role });
 };
 
-export const roleDeleteController: RequestHandler = async (request, response) => {
+export const roleDeleteController: RequestHandler = async (
+  request,
+  response,
+) => {
   await deleteCustomRole(
     response.locals.tenantContext.id,
     parseUuid(request.params.id, "role ID"),
@@ -85,12 +107,19 @@ export const roleDeleteController: RequestHandler = async (request, response) =>
 };
 
 export const userListController: RequestHandler = async (request, response) => {
-  const query = parseListQuery(request.query, ["name", "email", "createdAt"], "createdAt");
+  const query = parseListQuery(
+    request.query,
+    ["name", "email", "createdAt"],
+    "createdAt",
+  );
   const result = await listUsers(response.locals.tenantContext.id, query);
   response.json(result);
 };
 
-export const memberAccessController: RequestHandler = async (request, response) => {
+export const memberAccessController: RequestHandler = async (
+  request,
+  response,
+) => {
   const membership = await assignMemberAccess(
     response.locals.tenantContext.id,
     parseUuid(request.params.userId, "user ID"),
@@ -101,7 +130,10 @@ export const memberAccessController: RequestHandler = async (request, response) 
   response.json({ data: membership });
 };
 
-export const memberStatusController: RequestHandler = async (request, response) => {
+export const memberStatusController: RequestHandler = async (
+  request,
+  response,
+) => {
   const membership = await setMemberStatus(
     response.locals.tenantContext.id,
     parseUuid(request.params.userId, "user ID"),
@@ -112,13 +144,23 @@ export const memberStatusController: RequestHandler = async (request, response) 
   response.json({ data: membership });
 };
 
-export const inviteListController: RequestHandler = async (request, response) => {
-  const query = parseListQuery(request.query, ["createdAt", "expiresAt", "email"], "createdAt");
+export const inviteListController: RequestHandler = async (
+  request,
+  response,
+) => {
+  const query = parseListQuery(
+    request.query,
+    ["createdAt", "expiresAt", "email"],
+    "createdAt",
+  );
   const result = await listInvites(response.locals.tenantContext.id, query);
   response.json(result);
 };
 
-export const inviteCreateController: RequestHandler = async (request, response) => {
+export const inviteCreateController: RequestHandler = async (
+  request,
+  response,
+) => {
   const tenant = response.locals.tenantContext;
   const { invite, token } = await createStaffInvite(
     tenant.id,
@@ -127,7 +169,9 @@ export const inviteCreateController: RequestHandler = async (request, response) 
     requestMetadata(request),
   );
   const host = request.get("host");
-  const origin = host ? `${request.protocol}://${host}` : `${request.protocol}://${tenant.resolvedHost}`;
+  const origin = host
+    ? `${request.protocol}://${host}`
+    : `${request.protocol}://${tenant.resolvedHost}`;
   response.status(201).json({
     data: {
       ...invite,
@@ -138,7 +182,10 @@ export const inviteCreateController: RequestHandler = async (request, response) 
   });
 };
 
-export const inviteRevokeController: RequestHandler = async (request, response) => {
+export const inviteRevokeController: RequestHandler = async (
+  request,
+  response,
+) => {
   await revokeStaffInvite(
     response.locals.tenantContext.id,
     parseUuid(request.params.id, "invite ID"),
@@ -148,7 +195,10 @@ export const inviteRevokeController: RequestHandler = async (request, response) 
   response.status(204).end();
 };
 
-export const inviteAcceptController: RequestHandler = async (request, response) => {
+export const inviteAcceptController: RequestHandler = async (
+  request,
+  response,
+) => {
   const input = inviteAcceptSchema.parse(request.body);
   assertPasswordByteLength(input.password);
   const result = await acceptStaffInvite(
