@@ -8,7 +8,10 @@ const optionalContact = z.object({
 });
 
 export const roleCreateSchema = z.object({
-  code: z.string().trim().regex(/^[A-Z][A-Z0-9_]{2,50}$/),
+  code: z
+    .string()
+    .trim()
+    .regex(/^[A-Z][A-Z0-9_]{2,50}$/),
   nameBn: z.string().trim().min(2).max(120),
   nameEn: z.string().trim().min(2).max(120),
   description: z.string().trim().max(500).optional(),
@@ -21,7 +24,11 @@ export const roleUpdateSchema = z
     nameBn: z.string().trim().min(2).max(120).optional(),
     nameEn: z.string().trim().min(2).max(120).optional(),
     description: z.string().trim().max(500).nullable().optional(),
-    permissionCodes: z.array(z.string().trim().min(3).max(120)).min(1).max(200).optional(),
+    permissionCodes: z
+      .array(z.string().trim().min(3).max(120))
+      .min(1)
+      .max(200)
+      .optional(),
   })
   .refine((value) => Object.keys(value).length > 0, {
     message: "At least one role field is required.",

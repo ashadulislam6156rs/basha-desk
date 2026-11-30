@@ -32,7 +32,11 @@ export type AuditMetadata = {
 
 type Tx = Prisma.TransactionClient;
 
-function isOwnerRole(role: { code: string; isSystem: boolean; tenantId: string | null }) {
+function isOwnerRole(role: {
+  code: string;
+  isSystem: boolean;
+  tenantId: string | null;
+}) {
   return role.isSystem && role.tenantId === null && role.code === "OWNER";
 }
 
@@ -47,7 +51,9 @@ function normalizeContact(input: Pick<InviteCreateInput, "email" | "phone">) {
   };
 }
 
-function assertScopeInput(input: Pick<MemberAccessInput, "scopeAll" | "propertyIds">) {
+function assertScopeInput(
+  input: Pick<MemberAccessInput, "scopeAll" | "propertyIds">,
+) {
   if (input.scopeAll && input.propertyIds.length > 0) {
     throw new AppError(
       422,
@@ -82,7 +88,10 @@ async function assertPropertiesBelongToTenant(
 
 async function getAssignableRole(tx: Tx, tenantId: string, roleId: string) {
   const role = await tx.role.findFirst({
-    where: { id: roleId, OR: [{ tenantId: null, isSystem: true }, { tenantId }] },
+    where: {
+      id: roleId,
+      OR: [{ tenantId: null, isSystem: true }, { tenantId }],
+    },
     include: { rolePermissionsByRole: { select: { permissionCode: true } } },
   });
   if (!role) {
@@ -104,7 +113,10 @@ async function getAssignableRole(tx: Tx, tenantId: string, roleId: string) {
   return role;
 }
 
-function assertGrantAuthority(actor: AccessActor, permissionCodes: readonly string[]) {
+function assertGrantAuthority(
+  actor: AccessActor,
+  permissionCodes: readonly string[],
+) {
   const actorPermissions = new Set(actor.permissionCodes);
   const forbidden = permissionCodes.find((code) => !actorPermissions.has(code));
   if (forbidden) {
@@ -117,16 +129,24 @@ function assertGrantAuthority(actor: AccessActor, permissionCodes: readonly stri
   }
 }
 
-function assertCanAssignRole(actor: AccessActor, role: { rolePermissionsByRole: { permissionCode: string }[] }) {
+function assertCanAssignRole(
+  actor: AccessActor,
+  role: { rolePermissionsByRole: { permissionCode: string }[] },
+) {
   assertGrantAuthority(
     actor,
     role.rolePermissionsByRole.map((entry) => entry.permissionCode),
   );
 }
 
-async function assertPermissionCodes(tx: Tx, permissionCodes: readonly string[]) {
+async function assertPermissionCodes(
+  tx: Tx,
+  permissionCodes: readonly string[],
+) {
   const uniqueCodes = [...new Set(permissionCodes)];
-  const count = await tx.permission.count({ where: { code: { in: uniqueCodes } } });
+  const count = await tx.permission.count({
+    where: { code: { in: uniqueCodes } },
+  });
   if (count !== uniqueCodes.length) {
     throw new AppError(
       422,
@@ -167,7 +187,9 @@ async function audit(
 async function assertNotLastOwner(
   tx: Tx,
   tenantId: string,
-  membership: { role: { code: string; isSystem: boolean; tenantId: string | null } },
+  membership: {
+    role: { code: string; isSystem: boolean; tenantId: string | null };
+  },
 ) {
   if (!isOwnerRole(membership.role)) return;
 
@@ -206,10 +228,18 @@ export async function listPermissions(tenantId: string, query: ListQuery) {
       { code: "asc" },
     ] as Prisma.PermissionOrderByWithRelationInput[];
     const [items, total] = await Promise.all([
-      tx.permission.findMany({ where, orderBy, skip: query.skip, take: query.take }),
+      tx.permission.findMany({
+        where,
+        orderBy,
+        skip: query.skip,
+        take: query.take,
+      }),
       tx.permission.count({ where }),
     ]);
-    return { data: items, meta: paginationMeta(query.page, query.pageSize, total) };
+    return {
+      data: items,
+      meta: paginationMeta(query.page, query.pageSize, total),
+    };
   });
 }
 
@@ -240,7 +270,16 @@ export async function listRoles(tenantId: string, query: ListQuery) {
         where,
         include: {
           rolePermissionsByRole: {
-            include: { permission: { select: { code: true, module: true, action: true, scopeType: true } } },
+            include: {
+              permission: {
+                select: {
+                  code: true,
+                  module: true,
+                  action: true,
+                  scopeType: true,
+                },
+              },
+            },
           },
           _count: { select: { membershipsByRole: true } },
         },
@@ -250,7 +289,10 @@ export async function listRoles(tenantId: string, query: ListQuery) {
       }),
       tx.role.count({ where }),
     ]);
-    return { data: items, meta: paginationMeta(query.page, query.pageSize, total) };
+    return {
+      data: items,
+      meta: paginationMeta(query.page, query.pageSize, total),
+    };
   });
 }
 
@@ -261,16 +303,25 @@ export async function createCustomRole(
   metadata: AuditMetadata,
 ) {
   return withTenantTransaction(tenantId, async (tx) => {
-    const permissionCodes = await assertPermissionCodes(tx, input.permissionCodes);
+    const permissionCodes = await assertPermissionCodes(
+      tx,
+      input.permissionCodes,
+    );
     assertGrantAuthority(actor, permissionCodes);
 
-    if (input.baseRoleId) await getAssignableRole(tx, tenantId, input.baseRoleId);
+    if (input.baseRoleId)
+      await getAssignableRole(tx, tenantId, input.baseRoleId);
     const duplicate = await tx.role.findFirst({
       where: { tenantId, code: input.code },
       select: { id: true },
     });
     if (duplicate) {
-      throw new AppError(409, "ERR_ROLE_CODE_EXISTS", "Conflict", "This role code already exists.");
+      throw new AppError(
+        409,
+        "ERR_ROLE_CODE_EXISTS",
+        "Conflict",
+        "This role code already exists.",
+      );
     }
 
     const role = await tx.role.create({
@@ -285,11 +336,23 @@ export async function createCustomRole(
       },
     });
     await tx.rolePermission.createMany({
-      data: permissionCodes.map((permissionCode) => ({ roleId: role.id, permissionCode })),
+      data: permissionCodes.map((permissionCode) => ({
+        roleId: role.id,
+        permissionCode,
+      })),
     });
-    await audit(tx, tenantId, actor.userId, "access.role.create", "role", role.id, metadata, {
-      after: { code: role.code, permissionCodes },
-    });
+    await audit(
+      tx,
+      tenantId,
+      actor.userId,
+      "access.role.create",
+      "role",
+      role.id,
+      metadata,
+      {
+        after: { code: role.code, permissionCodes },
+      },
+    );
     return getAssignableRole(tx, tenantId, role.id);
   });
 }
@@ -307,7 +370,12 @@ export async function updateCustomRole(
       include: { rolePermissionsByRole: { select: { permissionCode: true } } },
     });
     if (!role) {
-      throw new AppError(404, "ERR_CUSTOM_ROLE_NOT_FOUND", "Not Found", "Custom role not found.");
+      throw new AppError(
+        404,
+        "ERR_CUSTOM_ROLE_NOT_FOUND",
+        "Not Found",
+        "Custom role not found.",
+      );
     }
 
     const permissionCodes = input.permissionCodes
@@ -320,29 +388,47 @@ export async function updateCustomRole(
       data: {
         ...(input.nameBn !== undefined ? { nameBn: input.nameBn } : {}),
         ...(input.nameEn !== undefined ? { nameEn: input.nameEn } : {}),
-        ...(input.description !== undefined ? { description: input.description } : {}),
+        ...(input.description !== undefined
+          ? { description: input.description }
+          : {}),
       },
     });
     if (permissionCodes) {
       await tx.rolePermission.deleteMany({ where: { roleId: role.id } });
       await tx.rolePermission.createMany({
-        data: permissionCodes.map((permissionCode) => ({ roleId: role.id, permissionCode })),
+        data: permissionCodes.map((permissionCode) => ({
+          roleId: role.id,
+          permissionCode,
+        })),
       });
     }
-    await audit(tx, tenantId, actor.userId, "access.role.update", "role", role.id, metadata, {
-      before: {
-        nameBn: role.nameBn,
-        nameEn: role.nameEn,
-        description: role.description,
-        permissionCodes: role.rolePermissionsByRole.map((entry) => entry.permissionCode),
+    await audit(
+      tx,
+      tenantId,
+      actor.userId,
+      "access.role.update",
+      "role",
+      role.id,
+      metadata,
+      {
+        before: {
+          nameBn: role.nameBn,
+          nameEn: role.nameEn,
+          description: role.description,
+          permissionCodes: role.rolePermissionsByRole.map(
+            (entry) => entry.permissionCode,
+          ),
+        },
+        after: {
+          nameBn: updated.nameBn,
+          nameEn: updated.nameEn,
+          description: updated.description,
+          permissionCodes:
+            permissionCodes ??
+            role.rolePermissionsByRole.map((entry) => entry.permissionCode),
+        },
       },
-      after: {
-        nameBn: updated.nameBn,
-        nameEn: updated.nameEn,
-        description: updated.description,
-        permissionCodes: permissionCodes ?? role.rolePermissionsByRole.map((entry) => entry.permissionCode),
-      },
-    });
+    );
     return getAssignableRole(tx, tenantId, role.id);
   });
 }
@@ -359,7 +445,12 @@ export async function deleteCustomRole(
       include: { rolePermissionsByRole: { select: { permissionCode: true } } },
     });
     if (!role) {
-      throw new AppError(404, "ERR_CUSTOM_ROLE_NOT_FOUND", "Not Found", "Custom role not found.");
+      throw new AppError(
+        404,
+        "ERR_CUSTOM_ROLE_NOT_FOUND",
+        "Not Found",
+        "Custom role not found.",
+      );
     }
     assertCanAssignRole(actor, role);
 
@@ -378,10 +469,24 @@ export async function deleteCustomRole(
     }
 
     await tx.role.delete({ where: { id: roleId } });
-    await audit(tx, tenantId, actor.userId, "access.role.delete", "role", roleId, metadata, {
-      before: { code: role.code, permissionCodes: role.rolePermissionsByRole.map((entry) => entry.permissionCode) },
-      after: {},
-    });
+    await audit(
+      tx,
+      tenantId,
+      actor.userId,
+      "access.role.delete",
+      "role",
+      roleId,
+      metadata,
+      {
+        before: {
+          code: role.code,
+          permissionCodes: role.rolePermissionsByRole.map(
+            (entry) => entry.permissionCode,
+          ),
+        },
+        after: {},
+      },
+    );
   });
 }
 
@@ -426,9 +531,20 @@ export async function listUsers(tenantId: string, query: ListQuery) {
               scopeAll: true,
               isActive: true,
               createdAt: true,
-              role: { select: { id: true, code: true, nameBn: true, nameEn: true, isSystem: true } },
+              role: {
+                select: {
+                  id: true,
+                  code: true,
+                  nameBn: true,
+                  nameEn: true,
+                  isSystem: true,
+                },
+              },
               membershipPropertyScopesByMembership: {
-                select: { propertyId: true, property: { select: { name: true, code: true } } },
+                select: {
+                  propertyId: true,
+                  property: { select: { name: true, code: true } },
+                },
               },
             },
           },
@@ -439,7 +555,10 @@ export async function listUsers(tenantId: string, query: ListQuery) {
       }),
       tx.user.count({ where }),
     ]);
-    return { data: items, meta: paginationMeta(query.page, query.pageSize, total) };
+    return {
+      data: items,
+      meta: paginationMeta(query.page, query.pageSize, total),
+    };
   });
 }
 
@@ -453,21 +572,34 @@ export async function assignMemberAccess(
   assertScopeInput(input);
   return withTenantTransaction(tenantId, async (tx) => {
     const [targetUser, targetMembership, nextRole] = await Promise.all([
-      tx.user.findFirst({ where: { id: targetUserId, tenantId, kind: "STAFF" } }),
+      tx.user.findFirst({
+        where: { id: targetUserId, tenantId, kind: "STAFF" },
+      }),
       tx.membership.findUnique({
         where: { tenantId_userId: { tenantId, userId: targetUserId } },
         include: {
           role: true,
-          membershipPropertyScopesByMembership: { select: { propertyId: true } },
+          membershipPropertyScopesByMembership: {
+            select: { propertyId: true },
+          },
         },
       }),
       getAssignableRole(tx, tenantId, input.roleId),
     ]);
     if (!targetUser) {
-      throw new AppError(404, "ERR_STAFF_USER_NOT_FOUND", "Not Found", "Staff user not found.");
+      throw new AppError(
+        404,
+        "ERR_STAFF_USER_NOT_FOUND",
+        "Not Found",
+        "Staff user not found.",
+      );
     }
     assertCanAssignRole(actor, nextRole);
-    if (targetMembership && isOwnerRole(targetMembership.role) && !isOwnerRole(nextRole)) {
+    if (
+      targetMembership &&
+      isOwnerRole(targetMembership.role) &&
+      !isOwnerRole(nextRole)
+    ) {
       await assertNotLastOwner(tx, tenantId, targetMembership);
     }
     const propertyIds = input.scopeAll
@@ -489,26 +621,49 @@ export async function assignMemberAccess(
         isActive: true,
       },
     });
-    await tx.membershipPropertyScope.deleteMany({ where: { tenantId, membershipId: membership.id } });
+    await tx.membershipPropertyScope.deleteMany({
+      where: { tenantId, membershipId: membership.id },
+    });
     if (propertyIds.length > 0) {
       await tx.membershipPropertyScope.createMany({
-        data: propertyIds.map((propertyId) => ({ tenantId, membershipId: membership.id, propertyId })),
+        data: propertyIds.map((propertyId) => ({
+          tenantId,
+          membershipId: membership.id,
+          propertyId,
+        })),
       });
     }
     await tx.session.updateMany({
       where: { tenantId, userId: targetUserId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
-    await audit(tx, tenantId, actor.userId, "access.membership.assign", "membership", membership.id, metadata, {
-      before: targetMembership
-        ? {
-            roleId: targetMembership.roleId,
-            scopeAll: targetMembership.scopeAll,
-            propertyIds: targetMembership.membershipPropertyScopesByMembership.map((scope) => scope.propertyId),
-          }
-        : {},
-      after: { userId: targetUserId, roleId: nextRole.id, scopeAll: input.scopeAll, propertyIds },
-    });
+    await audit(
+      tx,
+      tenantId,
+      actor.userId,
+      "access.membership.assign",
+      "membership",
+      membership.id,
+      metadata,
+      {
+        before: targetMembership
+          ? {
+              roleId: targetMembership.roleId,
+              scopeAll: targetMembership.scopeAll,
+              propertyIds:
+                targetMembership.membershipPropertyScopesByMembership.map(
+                  (scope) => scope.propertyId,
+                ),
+            }
+          : {},
+        after: {
+          userId: targetUserId,
+          roleId: nextRole.id,
+          scopeAll: input.scopeAll,
+          propertyIds,
+        },
+      },
+    );
     return membership;
   });
 }
@@ -529,7 +684,12 @@ export async function setMemberStatus(
       },
     });
     if (!membership || membership.user.kind !== "STAFF") {
-      throw new AppError(404, "ERR_STAFF_USER_NOT_FOUND", "Not Found", "Staff user not found.");
+      throw new AppError(
+        404,
+        "ERR_STAFF_USER_NOT_FOUND",
+        "Not Found",
+        "Staff user not found.",
+      );
     }
     if (!isActive) await assertNotLastOwner(tx, tenantId, membership);
 
@@ -547,10 +707,23 @@ export async function setMemberStatus(
         data: { revokedAt: new Date() },
       });
     }
-    await audit(tx, tenantId, actor.userId, "access.member.status", "membership", membership.id, metadata, {
-      before: { userId: targetUserId, isActive: membership.isActive, userActive: membership.user.isActive },
-      after: { userId: targetUserId, isActive },
-    });
+    await audit(
+      tx,
+      tenantId,
+      actor.userId,
+      "access.member.status",
+      "membership",
+      membership.id,
+      metadata,
+      {
+        before: {
+          userId: targetUserId,
+          isActive: membership.isActive,
+          userActive: membership.user.isActive,
+        },
+        after: { userId: targetUserId, isActive },
+      },
+    );
     return updated;
   });
 }
@@ -589,7 +762,9 @@ export async function listInvites(tenantId: string, query: ListQuery) {
           expiresAt: true,
           acceptedAt: true,
           createdAt: true,
-          role: { select: { id: true, code: true, nameBn: true, nameEn: true } },
+          role: {
+            select: { id: true, code: true, nameBn: true, nameEn: true },
+          },
           invitedBy: { select: { id: true, name: true, email: true } },
         },
         orderBy,
@@ -598,7 +773,10 @@ export async function listInvites(tenantId: string, query: ListQuery) {
       }),
       tx.invite.count({ where }),
     ]);
-    return { data: items, meta: paginationMeta(query.page, query.pageSize, total) };
+    return {
+      data: items,
+      meta: paginationMeta(query.page, query.pageSize, total),
+    };
   });
 }
 
@@ -658,11 +836,35 @@ export async function createStaffInvite(
         tokenHash: inviteTokenHash(token),
         expiresAt,
       },
-      select: { id: true, email: true, phone: true, roleId: true, scopeAll: true, propertyIds: true, expiresAt: true },
+      select: {
+        id: true,
+        email: true,
+        phone: true,
+        roleId: true,
+        scopeAll: true,
+        propertyIds: true,
+        expiresAt: true,
+      },
     });
-    await audit(tx, tenantId, actor.userId, "access.invite.create", "invite", invite.id, metadata, {
-      after: { email: invite.email, phone: invite.phone, roleId: role.id, scopeAll: invite.scopeAll, propertyIds, expiresAt: expiresAt.toISOString() },
-    });
+    await audit(
+      tx,
+      tenantId,
+      actor.userId,
+      "access.invite.create",
+      "invite",
+      invite.id,
+      metadata,
+      {
+        after: {
+          email: invite.email,
+          phone: invite.phone,
+          roleId: role.id,
+          scopeAll: invite.scopeAll,
+          propertyIds,
+          expiresAt: expiresAt.toISOString(),
+        },
+      },
+    );
     return { invite, token };
   });
 }
@@ -679,16 +881,34 @@ export async function revokeStaffInvite(
       select: { id: true, email: true, phone: true, roleId: true },
     });
     if (!invite) {
-      throw new AppError(404, "ERR_INVITE_NOT_FOUND", "Not Found", "Pending invitation not found.");
+      throw new AppError(
+        404,
+        "ERR_INVITE_NOT_FOUND",
+        "Not Found",
+        "Pending invitation not found.",
+      );
     }
     const updated = await tx.invite.update({
       where: { id: invite.id },
       data: { status: "REVOKED" },
     });
-    await audit(tx, tenantId, actor.userId, "access.invite.revoke", "invite", invite.id, metadata, {
-      before: { email: invite.email, phone: invite.phone, roleId: invite.roleId },
-      after: { status: "REVOKED" },
-    });
+    await audit(
+      tx,
+      tenantId,
+      actor.userId,
+      "access.invite.revoke",
+      "invite",
+      invite.id,
+      metadata,
+      {
+        before: {
+          email: invite.email,
+          phone: invite.phone,
+          roleId: invite.roleId,
+        },
+        after: { status: "REVOKED" },
+      },
+    );
     return updated;
   });
 }
@@ -705,9 +925,16 @@ export async function acceptStaffInvite(
       where: { tokenHash, tenantId: tenant.id },
       include: { role: true },
     });
-    if (!invite || invite.status !== "PENDING" || invite.expiresAt <= new Date()) {
+    if (
+      !invite ||
+      invite.status !== "PENDING" ||
+      invite.expiresAt <= new Date()
+    ) {
       if (invite?.status === "PENDING" && invite.expiresAt <= new Date()) {
-        await tx.invite.update({ where: { id: invite.id }, data: { status: "EXPIRED" } });
+        await tx.invite.update({
+          where: { id: invite.id },
+          data: { status: "EXPIRED" },
+        });
       }
       throw new AppError(
         404,
@@ -737,7 +964,11 @@ export async function acceptStaffInvite(
       ? []
       : await assertPropertiesBelongToTenant(tx, tenant.id, invite.propertyIds);
     const accepted = await tx.invite.updateMany({
-      where: { id: invite.id, status: "PENDING", expiresAt: { gt: new Date() } },
+      where: {
+        id: invite.id,
+        status: "PENDING",
+        expiresAt: { gt: new Date() },
+      },
       data: { status: "ACCEPTED", acceptedAt: new Date() },
     });
     if (accepted.count !== 1) {
@@ -779,9 +1010,22 @@ export async function acceptStaffInvite(
         })),
       });
     }
-    await audit(tx, tenant.id, user.id, "access.invite.accept", "invite", invite.id, metadata, {
-      after: { userId: user.id, membershipId: membership.id, roleId: invite.roleId },
-    });
+    await audit(
+      tx,
+      tenant.id,
+      user.id,
+      "access.invite.accept",
+      "invite",
+      invite.id,
+      metadata,
+      {
+        after: {
+          userId: user.id,
+          membershipId: membership.id,
+          roleId: invite.roleId,
+        },
+      },
+    );
     return { user, membership };
   });
 }
