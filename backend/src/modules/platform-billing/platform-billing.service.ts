@@ -37,7 +37,7 @@ const LIVE: Prisma.SubscriptionWhereInput = { status: { in: ["TRIALING", "ACTIVE
 const dateOnly = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
 
 async function nextInvoiceNumber(tx: Prisma.TransactionClient, now: Date) {
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended('platform_invoice_number', 0))`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('platform_invoice_number', 0))`;
   const prefix = `PI-${now.getUTCFullYear()}-`;
   const last = await tx.platformInvoice.findFirst({
     where: { number: { startsWith: prefix } },

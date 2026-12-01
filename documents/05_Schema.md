@@ -494,7 +494,7 @@ CREATE POLICY tenant_isolation ON <t>
 ```
 এই টেমপ্লেট নিচের **সব** টেবিলে প্রযোজ্য: `users, sessions, otp_challenges, roles(tenant_id IS NULL OR = tenant), memberships, membership_property_scopes, invites, portfolios, properties, buildings, floors, spaces, renters, renter_documents, agreements, agreement_spaces, charge_types, agreement_charges, rent_escalations, invoice_counters, invoices, invoice_lines, payments, payment_allocations, deposits, deposit_transactions, late_fee_rules, utility_meters, meter_readings, ledger_accounts, journals, ledger_entries, expense_categories, vendors, expenses, ownership_shares, maintenance_*, notices, notice_recipients, notification_outbox, in_app_notifications, sms_usage, documents, import_jobs, idempotency_keys, audit_logs, ai_*, tenant_feature_flags`।
 
-`roles` এর নীতি: `USING (tenant_id IS NULL OR tenant_id = app_tenant_id())`; `WITH CHECK (tenant_id = app_tenant_id())` (system role বদলানো যায় না)।
+`roles` এর নীতি: SELECT `USING (tenant_id IS NULL OR tenant_id = app_tenant_id())`; INSERT/UPDATE/DELETE শুধু `tenant_id = app_tenant_id()` (আলাদা নীতি, কারণ DELETE শুধু USING দেখে; system role বদলানো/মোছা যায় না)। `role_permissions` একইভাবে `roles` এর মাধ্যমে।
 
 ### 12.4 Property scope (Defense in depth)
 RLS শুধু tenant সীমানা সামলায়। property-scope অ্যাপ-লেয়ারে repository ফিল্টারে; বাড়তি নিরাপত্তায় (ঐচ্ছিক, Phase 4):

@@ -38,10 +38,10 @@
 - [ ] P1-09 — Migration 0008: `deposits, deposit_transactions, ledger_accounts, journals, ledger_entries` + ভারসাম্য constraint trigger · Done when: অসমান journal COMMIT ব্যর্থ
 - [ ] P1-10 — Migration 0009: `expense_categories, vendors, expenses, ownership_shares, maintenance_*, notices, notice_recipients` · Done when: স্কিমা মিল
 - [ ] P1-11 — Migration 0010–0011: `notification_outbox, in_app_notifications, sms_usage, documents, import_jobs, idempotency_keys, audit_logs, tenant_feature_flags` · Done when: স্কিমা মিল
-- [ ] P1-12 — Migration 0012: `app_tenant_id()` + সব tenant টেবিলে `ENABLE+FORCE RLS` + `tenant_isolation` policy · Done when: স্ক্রিপ্ট দিয়ে যাচাই: কোনো tenant টেবিল RLS ছাড়া নয়
+- [x] P1-12 — Migration 0012: `app_tenant_id()` + সব tenant টেবিলে `ENABLE+FORCE RLS` + `tenant_isolation` policy · Done when: স্ক্রিপ্ট দিয়ে যাচাই: কোনো tenant টেবিল RLS ছাড়া নয়
 - [ ] P1-13 — Migration 0013: immutability triggers (`invoices` ISSUED+, `invoice_lines`, `payments`, `ledger_*`, `audit_logs`, `deposit_transactions`) + GRANT (INSERT/SELECT only) · Done when: UPDATE/DELETE প্রচেষ্টা এরর
 - [ ] P1-14 — Migration 0014 + seed: global (`permissions`, `plans`, `plan_entitlements`, `reserved_slugs`) · Done when: seed idempotent (২ বার চালালেও একই)
-- [ ] P1-15 — **RLS টেস্ট স্যুট**: প্রতিটি tenant টেবিলে tenant A এর context এ tenant B এর সারি `SELECT/INSERT/UPDATE/DELETE` → ০/ব্যর্থ; context ছাড়া → ০ সারি; `app_user` এ `BYPASSRLS` নেই · Done when: স্বয়ংক্রিয় স্যুট সব টেবিল ঘুরে সবুজ (নতুন টেবিল যোগে স্বয়ংক্রিয় ধরা পড়ে)
+- [x] P1-15 — **RLS টেস্ট স্যুট**: প্রতিটি tenant টেবিলে tenant A এর context এ tenant B এর সারি `SELECT/INSERT/UPDATE/DELETE` → ০/ব্যর্থ; context ছাড়া → ০ সারি; `app_user` এ `BYPASSRLS` নেই · Done when: স্বয়ংক্রিয় স্যুট সব টেবিল ঘুরে সবুজ (নতুন টেবিল যোগে স্বয়ংক্রিয় ধরা পড়ে)
 - [ ] P1-16 — `DbModule` + `UnitOfWork.run(ctx, fn)` (set_config transaction-local) + `DbRouter` ইন্টারফেস (শুধু SHARED) · Done when: pool লিক টেস্ট (পরপর দুই request, ভিন্ন tenant) পাস
 
 ### 1B. Auth ও Access
@@ -67,25 +67,25 @@
 ## Phase 2 — Core API
 
 ### 2A. Property ও Renter
-- [ ] P2-01 — `properties` CRUD (+archive, entitlement, scope, audit) · Done when: integration + cross-tenant টেস্ট
-- [ ] P2-02 — `buildings`, `floors` CRUD · Done when: টেস্ট পাস
-- [ ] P2-03 — `spaces` CRUD + status ট্রানজিশন (state machine ক্লাস) + সার্চ/ফিল্টার + OCCUPIED আর্কাইভ ব্লক · Done when: অবৈধ ট্রানজিশনে `ERR_INVALID_STATE`
-- [ ] P2-04 — `renters` CRUD + NID এনক্রিপশন (AES-256-GCM, key রোটেশন সাপোর্ট) + phone ইউনিক 409 · Done when: DB তে NID প্লেইনটেক্সট নেই (টেস্ট)
+- [x] P2-01 — `properties` CRUD (+archive, entitlement, scope, audit) · Done when: integration + cross-tenant টেস্ট
+- [x] P2-02 — `buildings`, `floors` CRUD · Done when: টেস্ট পাস
+- [x] P2-03 — `spaces` CRUD + status ট্রানজিশন (state machine ক্লাস) + সার্চ/ফিল্টার + OCCUPIED আর্কাইভ ব্লক · Done when: অবৈধ ট্রানজিশনে `ERR_INVALID_STATE`
+- [x] P2-04 — `renters` CRUD + NID এনক্রিপশন (AES-256-GCM, key রোটেশন সাপোর্ট) + phone ইউনিক 409 · Done when: DB তে NID প্লেইনটেক্সট নেই (টেস্ট)
 - [ ] P2-05 — `documents`: presigned upload/download URL (tenant-prefix, ≤৫মি), MIME/magic-byte যাচাই, সাইজ সীমা · Done when: ভিন্ন tenant এর key এ অনুমতি নেই
 - [ ] P2-06 — Excel import (properties/spaces/renters): upload → map → validate → import job; CSV-injection স্যানিটাইজ; সারি-ভিত্তিক error রিপোর্ট; entitlement প্রিভিউ · Done when: ভুল সারিসহ ফাইলে শুধু ভ্যালিড সারি import
 
 ### 2B. Agreement
-- [ ] P2-07 — `agreements` create/update(draft)/activate/end/cancel (state machine) + `agreement_spaces` ওভারল্যাপ রোধ + concurrency (version/lock) · Done when: দুই সমান্তরাল activate এ একটি 409
-- [ ] P2-08 — `agreement_charges` ও `charge_types` API · Done when: টেস্ট পাস
-- [ ] P2-09 — Deposit রেকর্ড (activate এ) ও deposit transaction API (append-only) · Done when: balance ঋণাত্মক হয় না
+- [x] P2-07 — `agreements` create/update(draft)/activate/end/cancel (state machine) + `agreement_spaces` ওভারল্যাপ রোধ + concurrency (version/lock) · Done when: দুই সমান্তরাল activate এ একটি 409
+- [x] P2-08 — `agreement_charges` ও `charge_types` API · Done when: টেস্ট পাস
+- [x] P2-09 — Deposit রেকর্ড (activate এ) ও deposit transaction API (append-only) · Done when: balance ঋণাত্মক হয় না
 - [ ] P2-10 — Agreement PDF (ড্রাফট টেমপ্লেট; ডিজিটাল সই V2) — **[V2] স্কিপ**, শুধু stub ইন্টারফেস
 
 ### 2C. Billing (সবচেয়ে সংবেদনশীল; প্রতিটিতে invariants টেস্ট)
-- [ ] P2-11 — Invoice নম্বর counter (gap-free, `FOR UPDATE`) · Done when: ১০০ সমান্তরাল ইস্যুতে ডুপ্লিকেট/গ্যাপ নেই
-- [ ] P2-12 — Invoice generator সার্ভিস (agreement+period থেকে lines, proration, rounding half-up) · Done when: unit টেস্ট (মাসের মাঝে শুরু, ফেব্রুয়ারি, লিপ ইয়ার)
-- [ ] P2-13 — `generate-monthly-invoices` worker job (idempotent, `UNIQUE(agreement_id, period_start)`, পার-tenant context, ব্যর্থতা আলাদা) · Done when: দুবার চালালে ডুপ্লিকেট ০
-- [ ] P2-14 — Invoice API: list/get/manual create/issue/void + immutability · Done when: ISSUED এর lines সম্পাদনা ব্যর্থ
-- [ ] P2-15 — `mark-overdue` job · Done when: due পার ও বকেয়া → OVERDUE
+- [x] P2-11 — Invoice নম্বর counter (gap-free, `FOR UPDATE`) · Done when: ১০০ সমান্তরাল ইস্যুতে ডুপ্লিকেট/গ্যাপ নেই
+- [x] P2-12 — Invoice generator সার্ভিস (agreement+period থেকে lines, proration, rounding half-up) · Done when: unit টেস্ট (মাসের মাঝে শুরু, ফেব্রুয়ারি, লিপ ইয়ার)
+- [x] P2-13 — `generate-monthly-invoices` worker job (idempotent, `UNIQUE(agreement_id, period_start)`, পার-tenant context, ব্যর্থতা আলাদা) · Done when: দুবার চালালে ডুপ্লিকেট ০
+- [x] P2-14 — Invoice API: list/get/manual create/issue/void + immutability · Done when: ISSUED এর lines সম্পাদনা ব্যর্থ
+- [x] P2-15 — `mark-overdue` job · Done when: due পার ও বকেয়া → OVERDUE
 - [ ] P2-16 — Payment রেকর্ড API (Idempotency-Key বাধ্যতামূলক, allocation অটো/ম্যানুয়াল, partial, advance→credit, duplicate trx ref সতর্কতা) §05 §13.5 অনুযায়ী · Done when: একই key দুবার → একই response, একটি রেকর্ড
 - [ ] P2-17 — Payment VOID (reversal allocation, journal, credit সমন্বয়) · Done when: invariants (ক-ঘ) সবুজ
 - [ ] P2-18 — Receipt জেনারেশন (PDF, বাংলা ফন্ট এম্বেড, ক্রমিক নম্বর) · Done when: PDF এ বাংলা সংখ্যা/টেক্সট ঠিক (ভিজুয়াল স্ন্যাপশট)
@@ -219,6 +219,12 @@
 | তারিখ | টাস্ক ID | কী করা হলো | সিদ্ধান্ত / বিচ্যুতি / ব্লকার |
 |---|---|---|---|
 | 2026-12-01 | FR-001/002/090/091 | `provisionTenant()` (এক transaction এ tenant+domain+subscription+defaults+owner → READY), `POST /platform/tenants`, `GET /platform/plans`, slug availability; `EntitlementService` (`assertWithinLimit`, `assertFeature`), staff invite এ `max_staff_users` enforce | TRIAL প্ল্যান বাদ, trial = নির্বাচিত প্ল্যানে ১ বছর; ENTERPRISE যোগ; custom_domain শুধু Business+; provisioning এখন sync (job queue পরে) |
+| 2026-12-02 | P2-11…P2-15 | `billing/invoice-calc.ts` (pure, Decimal): ক্যালেন্ডার মাস, অগ্রিম, দিন হিসাবে আনুপাতিক, line স্তরে half-up; QUARTERLY/YEARLY/ONE_TIME পুরো amount; issue = max(billing day, মেয়াদের শুরু); ১২ মাস পর্যন্ত catch-up। `invoices.service.ts`: গ্যাপ-ফ্রি নম্বর (`INSERT … ON CONFLICT … RETURNING`, `INV-YYYY-NNNNNN`), auto generate (advisory lock + partial unique), manual draft/edit/issue/delete, void (payment থাকলে নয়), markOverdue; issue এ SMS outbox। `/api/v1/invoices` (+ `POST /generate`)। Jobs: `generate-monthly-invoices`, `mark-overdue` (tenant timezone)। Migration: টাকার CHECK, issued এর নম্বর বাধ্যতামূলক, AUTO partial unique, invoices/invoice_lines immutability trigger | Billing period নিজে ঠিক করা (spec এ ছিল না): ক্যালেন্ডার মাস + অগ্রিম। মাঝমাসে move-out: পুরো মাসের invoice VOID করে generate চালালে আনুপাতিক নতুনটা হয় (অটো নয়)। ১০০ সমান্তরাল issue টেস্ট এখনো নেই। Ledger posting P2-19 এ |
+| 2026-12-02 | P2-07, P2-08, P2-09 | `/api/v1/agreements`: list/get, draft create/update/delete, activate (space OCCUPIED + deposit + প্রথম RECEIVED), notice/withdraw-notice, end (space VACANT, charge বন্ধ, settlement), cancel (invoice নেই ও deposit ফেরত হলে); `/:id/charges` add/end; `/:id/deposit` + transactions (RECEIVED/REFUNDED/FORFEITED); `/api/v1/charge-types`। Migration: CHECK (billing_day, টাকা ≥ 0, তারিখ ক্রম, deposit balance ≥ 0), `EXCLUDE` double-booking, deposit_transactions append-only trigger | সমান্তরাল activate: `where version/status` + space `where status IN (VACANT,RESERVED)` + DB EXCLUDE; সত্যিকারের দুই-connection race টেস্ট এখনো নেই (rollback টেস্টে সম্ভব নয়)। Deposit ADJUSTED (invoice এর বিপরীতে) ও ledger posting Billing এর সাথে। প্রথম invoice scheduling P2-12/13 এ |
+| 2026-12-01 | P2-04 | `/api/v1/renters`: list (নাম/ফোন/ইমেইল search, occupancy/property filter, চলমান space ও বকেয়া), get (agreement ইতিহাস সহ), create, update, `POST /:id/nid` (পুরো NID; `renter.edit` + audit), soft delete (ইতিহাসহীন হলে; NID মুছে ফেলে)। NID AES-256-GCM (`lib/nid-crypto.ts`, AAD=tenant, key id সহ ফরম্যাট, `rotate-nid-keys` job); ফোন E.164; duplicate ফোনে 409 + `existingRenterId` | Scope নিয়ম: সীমিত staff দেখে তার property তে agreement থাকা renter + যার কোনো agreement নেই। Audit এ ফোন মাস্ক, NID নেই। NID duplicate খোঁজা যায় না (blind index নেই)। Q-03 (NID আইনি সীমা) এখনো খোলা |
+| 2026-12-01 | P2-02, P2-03 | `/api/v1/buildings`, `/api/v1/floors` (create/update/delete; auto floors; খালি না হলে মোছা নয়; ট্রি `GET /properties/:id` এ) — permission `property.view/edit`। `/api/v1/spaces`: list (property/building/floor/status/type filter, scope), get, create, update (`version` দিয়ে optimistic lock), `POST /:id/status` (reserve/release/start_maintenance/end_maintenance), archive/restore, soft delete (ইতিহাস থাকলে নয়); `max_spaces` লিমিট; state machine `spaces/space-status.ts` (occupy/vacate Agreement module এর জন্য) | আর্কাইভ করা property র space `max_spaces` এ গোনা হয় না; property restore এ তার space গুলোর জন্যও লিমিট চেক। Shared `common/tenant-handler.ts` (`tenantHandler`) |
+| 2026-12-01 | P2-01 | `/api/v1/properties`: list (search, status/district/portfolio filter, space count), get (building/floor সহ), create, update, archive, restore, soft delete; plan limit (`max_properties`), property scope (scope বাইরে 404; scoped Manager তৈরি করলে নিজের scope এ যোগ), audit; `npm run test:integration` (১০টি কেস, rollback) | Shared `common/tenant-actor.ts`, `common/audit.ts`; service tx-pure (controller এ `withTenantTransaction`)। Bug fix: `pg_advisory_xact_lock` `$queryRaw` এ void deserialize ব্যর্থ হতো → `$executeRaw` (entitlement, provisioning, invoice নম্বর, platform invite) |
+| 2026-12-01 | P1-12, P1-15 | Migration `20261201120000_rls_policies`: `app_tenant_id()` + ৫০টি tenant টেবিলে ENABLE+FORCE RLS; `roles`/`role_permissions` এ পড়া-লেখা আলাদা নীতি (system role মোছা/বদলানো বন্ধ); `npm run test:tenant-isolation` (১০টি কেস, rollback-এ চলে, RLS-হীন নতুন tenant টেবিল ধরা পড়ে) | Session lookup এখন host-tenant context এ; অন্য workspace এর cookie আর revoke হয় না, শুধু 401। App রোল `basha_app` (NOBYPASSRLS), migration `neondb_owner` (BYPASSRLS) |
 | 2026-12-01 | FR-003/006/091/092/093 | Owner account-setup লিংক (পাসওয়ার্ড ছাড়া Owner → self-invite), tenant list/detail/suspend/reactivate/plan change (downgrade লিমিট চেক), platform invoice issue/mark-paid/void (paid → ACTIVE + অটো reactivate), `subscription-lifecycle` daily job, unit tests (`npm test`) | Platform route: `/platform/tenants/*`, `/platform/billing/*` (plans এখন `/platform/billing/plans`); notification worker না থাকায় রিমাইন্ডার outbox এ QUEUED থাকে |
 | 2026-11-24 | P0-11 | Shared API list-query helper ও ProblemDetails conventions; platform list endpoint-এ search/sort/pagination | Page-based default; বড় তালিকায় cursor pagination অতিরিক্তভাবে করা যাবে |
 

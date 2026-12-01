@@ -10,6 +10,26 @@ const EnvSchema = z.object({
   CORS_ORIGIN: z.string().default("http://localhost:3000"),
   PLATFORM_INVITE_ORIGIN: z.string().url().default("http://localhost:4000"),
   PLATFORM_MFA_ENCRYPTION_KEY: z.string().regex(/^[\da-fA-F]{64}$/).optional(),
+  // Renter NID: AES-256-GCM (৩২ বাইট = ৬৪ hex)। না থাকলে NID সংরক্ষণ বন্ধ (503), বাকি সব চলে।
+  NID_ENCRYPTION_KEY: z.string().regex(/^[\da-fA-F]{64}$/).optional(),
+  // বর্তমান key এর নম্বর (ciphertext এ লেখা থাকে)। Key বদলালে নম্বর বাড়ান, পুরনোটা PREVIOUS এ রাখুন।
+  NID_ENCRYPTION_KEY_ID: z.coerce.number().int().min(1).max(255).default(1),
+  // পুরনো key গুলো (শুধু পড়ার জন্য): "1:<hex64>,2:<hex64>"
+  NID_ENCRYPTION_PREVIOUS_KEYS: z
+    .string()
+    .default("")
+    .transform((v, ctx) => {
+      const keys = new Map<number, string>();
+      for (const part of v.split(",").map((p) => p.trim()).filter(Boolean)) {
+        const [id, hex] = part.split(":");
+        if (!/^\d{1,3}$/.test(id ?? "") || !/^[\da-fA-F]{64}$/.test(hex ?? "")) {
+          ctx.addIssue({ code: "custom", message: "Use id:hex64 pairs separated by commas." });
+          return z.NEVER;
+        }
+        keys.set(Number(id), hex);
+      }
+      return keys;
+    }),
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
   // Tenant subdomain এর base: {slug}.{TENANT_BASE_DOMAIN}
   TENANT_BASE_DOMAIN: z

@@ -14,7 +14,9 @@
     "db:migrate:deploy": "prisma migrate deploy --schema=prisma/schema.prisma",
     "db:seed": "prisma db seed",
     "test": "node --import tsx --test \"tests/unit/**/*.test.ts\"",
-    "job": "tsx src/jobs/run.ts"
+    "job": "tsx src/jobs/run.ts",
+    "test:tenant-isolation": "node --import tsx --test --test-concurrency=1 \"tests/tenant-isolation/**/*.test.ts\"",
+    "test:integration": "node --import tsx --test --test-concurrency=1 \"tests/integration/**/*.test.ts\""
   },
   "keywords": [],
   "author": "",
