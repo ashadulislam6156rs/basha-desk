@@ -11,7 +11,10 @@ import type { ListParams } from "@/lib/api/types";
  *   const list = useListParams({ sort: "name", order: "asc" }, ["status", "propertyId"]);
  *   useQuery({ queryKey: [..., list.params], queryFn: () => api(list.params) })
  */
-export function useListParams(defaults: { sort?: string; order?: "asc" | "desc"; pageSize?: number } = {}, filterKeys: readonly string[] = []) {
+export function useListParams(
+  defaults: { sort?: string; order?: "asc" | "desc"; pageSize?: number } = {},
+  filterKeys: readonly string[] = [],
+) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -22,7 +25,8 @@ export function useListParams(defaults: { sort?: string; order?: "asc" | "desc";
       pageSize: Number(searchParams.get("pageSize")) || defaults.pageSize || 20,
       search: searchParams.get("search") || undefined,
       sort: searchParams.get("sort") || defaults.sort,
-      order: (searchParams.get("order") as "asc" | "desc" | null) || defaults.order,
+      order:
+        (searchParams.get("order") as "asc" | "desc" | null) || defaults.order,
     };
     for (const key of filterKeys) p[key] = searchParams.get(key) || undefined;
     return p;
@@ -48,15 +52,25 @@ export function useListParams(defaults: { sort?: string; order?: "asc" | "desc";
   const toggleSort = useCallback(
     (key: string) => {
       const same = params.sort === key;
-      update({ sort: key, order: same && params.order === "asc" ? "desc" : "asc" });
+      update({
+        sort: key,
+        order: same && params.order === "asc" ? "desc" : "asc",
+      });
     },
     [params.sort, params.order, update],
   );
 
-  return { params, update, toggleSort, setPage: (page: number) => update({ page }) };
+  return {
+    params,
+    update,
+    toggleSort,
+    setPage: (page: number) => update({ page }),
+  };
 }
 
 /** axios এ পাঠানোর জন্য খালি মান বাদ দেয়। */
 export function cleanParams(params: ListParams) {
-  return Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== ""));
+  return Object.fromEntries(
+    Object.entries(params).filter(([, v]) => v !== undefined && v !== ""),
+  );
 }

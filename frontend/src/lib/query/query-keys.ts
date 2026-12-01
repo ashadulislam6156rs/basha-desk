@@ -13,6 +13,15 @@ export const queryKeys = {
     agreements: () => ["dashboard", "agreements"] as const,
     unpaid: () => ["dashboard", "unpaid"] as const,
   },
+  properties: {
+    all: ["properties"] as const,
+    list: (params: ListParams) => ["properties", "list", params] as const,
+    detail: (id: string) => ["properties", "detail", id] as const,
+  },
+  spaces: {
+    all: ["spaces"] as const,
+    list: (params: ListParams) => ["spaces", "list", params] as const,
+  },
   invoices: {
     all: ["invoices"] as const,
     list: (params: ListParams) => ["invoices", "list", params] as const,

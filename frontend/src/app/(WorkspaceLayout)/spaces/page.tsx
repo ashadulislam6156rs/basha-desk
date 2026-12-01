@@ -1,7 +1,13 @@
-import { ComingSoon } from "@/components/common/coming-soon";
+import { Suspense } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
+import { SpaceList } from "@/features/spaces/components/space-list";
 
-export const metadata = { title: "ইউনিট (space) | Basha Desk" };
+export const metadata = { title: "ইউনিট | Basha Desk" };
 
-export default function Page() {
-  return <ComingSoon title="ইউনিট (space)" description="সব ইউনিটের তালিকা ও অবস্থা" planId="P3-10" />;
+export default function SpacesPage() {
+  return (
+    <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+      <SpaceList />
+    </Suspense>
+  );
 }
