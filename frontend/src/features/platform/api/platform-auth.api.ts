@@ -10,7 +10,7 @@ export type PlatformUser = {
 
 type Credentials = { email: string; password: string };
 
-export async function platformLogin(input: Credentials & { code: string }) {
+export async function platformLogin(input: Credentials & { code?: string }) {
   const response = await apiClient.post<{ user: PlatformUser }>("/platform/auth/login", input);
   return response.data.user;
 }

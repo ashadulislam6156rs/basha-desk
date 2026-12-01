@@ -227,3 +227,29 @@ export async function regenerateOwnerSetup(tenantId: string, actor: PlatformActo
     return setup;
   });
 }
+
+/** Active Owner account-এর password reset করার one-time link (১ ঘণ্টা)। */
+export async function createOwnerPasswordResetLink(tenantId: string, actor: PlatformActor) {
+  return prisma.$transaction(async (tx) => {
+    await setTenantContext(tx, tenantId);
+    const tenant = await tx.tenant.findUnique({
+      where: { id: tenantId },
+      select: { ownerUserId: true, tenantDomains: { where: { isPrimary: true, isActive: true }, select: { hostname: true }, take: 1 } },
+    });
+    if (!tenant?.ownerUserId) throw new AppError(404, "ERR_TENANT_NOT_FOUND", "Not Found", "Tenant or owner not found.");
+    const owner = await tx.user.findUniqueOrThrow({
+      where: { id: tenant.ownerUserId },
+      select: { id: true, email: true, phone: true, passwordHash: true },
+    });
+    if (owner.passwordHash === null) {
+      throw new AppError(409, "ERR_OWNER_SETUP_PENDING", "Conflict", "The owner has not set a password yet. Create an owner setup link instead.");
+    }
+    const hostname = tenant.tenantDomains[0]?.hostname;
+    if (!hostname) throw new AppError(409, "ERR_TENANT_NO_DOMAIN", "Conflict", "This tenant has no active primary domain.");
+    const reset = await createOwnerSetupInvite(tx, tenantId, hostname, owner, 1);
+    await tx.platformAuditLog.create({
+      data: auditData(actor, tenantId, "platform.tenant.owner_password_reset_link", undefined, { expiresAt: reset.expiresAt.toISOString() }),
+    });
+    return reset;
+  });
+}

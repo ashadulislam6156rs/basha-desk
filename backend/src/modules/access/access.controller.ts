@@ -1,5 +1,6 @@
 import type { RequestHandler } from "express";
 import { parseListQuery } from "../../common/list-query.js";
+import { env } from "../../config/env.js";
 import {
   acceptStaffInvite,
   assignMemberAccess,
@@ -168,14 +169,16 @@ export const inviteCreateController: RequestHandler = async (
     inviteCreateSchema.parse(request.body),
     requestMetadata(request),
   );
-  const host = request.get("host");
-  const origin = host
-    ? `${request.protocol}://${host}`
+  const origin = env.NODE_ENV === "development"
+    ? env.CORS_ORIGIN.split(",")[0].trim().replace(/\/$/, "")
     : `${request.protocol}://${tenant.resolvedHost}`;
+  const query = new URLSearchParams();
+  if (env.NODE_ENV === "development") query.set("workspace", tenant.slug);
+  const queryString = query.toString();
   response.status(201).json({
     data: {
       ...invite,
-      acceptUrl: `${origin}/api/v1/access/invites/accept#${token}`,
+      acceptUrl: `${origin}/accept-invite${queryString ? `?${queryString}` : ""}#${token}`,
       acceptEndpoint: "/api/v1/access/invites/accept",
       delivery: "manual",
     },

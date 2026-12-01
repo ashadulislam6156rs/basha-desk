@@ -971,13 +971,14 @@ export async function acceptStaffInvite(
       select: { id: true, passwordHash: true },
     });
 
-    // Account setup invite (provisioning এ Owner পাসওয়ার্ড ছাড়া তৈরি হলে নিজের নামে invite):
-    // নতুন user নয়, বিদ্যমান user এর পাসওয়ার্ড সেট করে account চালু করা হয়।
-    if (
+    // Owner self-invite শুধুই account setup বা platform-issued password reset link।
+    const isOwnerSelfInvite = Boolean(
       existingUser &&
-      existingUser.passwordHash === null &&
-      invite.invitedById === existingUser.id
-    ) {
+      invite.invitedById === existingUser.id &&
+      invite.role.code === "OWNER" &&
+      invite.scopeAll,
+    );
+    if (existingUser && isOwnerSelfInvite) {
       const claimed = await tx.invite.updateMany({
         where: { id: invite.id, status: "PENDING", expiresAt: { gt: new Date() } },
         data: { status: "ACCEPTED", acceptedAt: new Date() },
@@ -987,14 +988,21 @@ export async function acceptStaffInvite(
       }
       const user = await tx.user.update({
         where: { id: existingUser.id },
-        data: { name: input.name, passwordHash, isActive: true },
+        data: {
+          passwordHash,
+          ...(existingUser.passwordHash === null ? { isActive: true } : {}),
+        },
         select: { id: true, name: true, email: true, phone: true },
+      });
+      await tx.session.updateMany({
+        where: { tenantId: tenant.id, userId: user.id, revokedAt: null },
+        data: { revokedAt: new Date() },
       });
       const membership = await tx.membership.findUniqueOrThrow({
         where: { tenantId_userId: { tenantId: tenant.id, userId: user.id } },
         select: { id: true, roleId: true, scopeAll: true },
       });
-      await audit(tx, tenant.id, user.id, "access.account_setup.accept", "invite", invite.id, metadata, {
+      await audit(tx, tenant.id, user.id, existingUser.passwordHash === null ? "access.account_setup.accept" : "access.owner_password_reset.accept", "invite", invite.id, metadata, {
         after: { userId: user.id, membershipId: membership.id },
       });
       return { user, membership };
@@ -1007,6 +1015,10 @@ export async function acceptStaffInvite(
         "Conflict",
         "An account already exists for this invitation. Ask a Workspace Owner to assign its role.",
       );
+    }
+
+    if (!input.name) {
+      throw new AppError(422, "ERR_NAME_REQUIRED", "Validation Error", "Enter your name to accept this invitation.");
     }
 
     const propertyIds = invite.scopeAll
