@@ -383,6 +383,7 @@ Template ফাইল ডাউনলোড (বাংলা কলাম হে
 | `generate-report` | অনুরোধে | বড় রিপোর্ট |
 | `expire-invites-otps` | ঘণ্টায় | মেয়াদোত্তীর্ণ পরিষ্কার |
 | `cleanup-archived` | সাপ্তাহিক | অনুমোদিত ARCHIVED |
+| `subscription-lifecycle` | প্রতিদিন ০৩:০০ | মেয়াদ শেষের রিমাইন্ডার (৩০/৭/১ দিন), মেয়াদ শেষে PAST_DUE, grace (১৪ দিন) শেষে tenant SUSPENDED; idempotent (`npm run job -- subscription-lifecycle`) |
 
 ## 8. বাটন অ্যাকশনের সাধারণ নিয়ম
 

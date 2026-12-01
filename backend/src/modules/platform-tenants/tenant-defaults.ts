@@ -1,5 +1,5 @@
 // =====================================================================================
-// Basha Desk — prisma/tenant-defaults.ts
+// Basha Desk — src/modules/platform-tenants/tenant-defaults.ts
 // নতুন Tenant provisioning এর সময় (PROVISIONING → READY এর আগে) এক transaction এ চালান।
 // idempotent: আবার চালালে ডুপ্লিকেট হয় না।
 //

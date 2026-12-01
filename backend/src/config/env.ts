@@ -11,6 +11,22 @@ const EnvSchema = z.object({
   PLATFORM_INVITE_ORIGIN: z.string().url().default("http://localhost:4000"),
   PLATFORM_MFA_ENCRYPTION_KEY: z.string().regex(/^[\da-fA-F]{64}$/).optional(),
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
+  // Tenant subdomain এর base: {slug}.{TENANT_BASE_DOMAIN}
+  TENANT_BASE_DOMAIN: z
+    .string()
+    .regex(/^[a-z0-9.-]+$/)
+    .default("bashadesk.com"),
+  // নতুন tenant এর trial কত মাস (তৈরির সময় থেকে)। ডিফল্ট ১ বছর।
+  TENANT_TRIAL_MONTHS: z.coerce.number().int().min(0).max(36).default(12),
+  // trial/মেয়াদ শেষে পুরো ব্যবহার চালু থাকবে এত দিন; তারপর workspace SUSPENDED
+  TENANT_GRACE_DAYS: z.coerce.number().int().min(0).max(90).default(14),
+  // মেয়াদ শেষের কত দিন আগে Owner কে রিমাইন্ডার (কমা দিয়ে)
+  SUBSCRIPTION_REMINDER_DAYS: z
+    .string()
+    .default("30,7,1")
+    .transform((v) => [...new Set(v.split(",").map((d) => Number(d.trim())))].filter((d) => Number.isInteger(d) && d > 0).sort((a, b) => b - a)),
+  // পাসওয়ার্ডহীন Owner এর account setup লিংকের মেয়াদ (ঘণ্টা)
+  OWNER_SETUP_TTL_HOURS: z.coerce.number().int().min(1).max(720).default(168),
   LOG_LEVEL: z
     .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
     .default("info"),

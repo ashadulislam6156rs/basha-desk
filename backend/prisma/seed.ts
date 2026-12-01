@@ -14,7 +14,7 @@
 // ⚠ RLS: সিড এমন DB role দিয়ে চালান যা RLS bypass করে (table owner / superuser),
 //   নইলে roles (tenant_id NULL) ইত্যাদিতে insert আটকাতে পারে।
 // ⚠ নতুন tenant তৈরির সময় প্রতি-tenant ডিফল্ট (ChargeType, LedgerAccount, ExpenseCategory,
-//   Owner role→membership) আলাদা: prisma/tenant-defaults.ts এর seedTenantDefaults()।
+//   Owner role→membership) আলাদা: src/modules/platform-tenants/tenant-defaults.ts এর seedTenantDefaults()।
 // =====================================================================================
 
 import "dotenv/config";
@@ -247,17 +247,9 @@ type PlanDef = {
   entitlements: Record<string, Ent>;
 };
 
+// Trial কোনো আলাদা প্ল্যান নয়: signup এ বাছাই করা প্ল্যানেই Subscription.status = TRIALING
+// থাকে, trialEndsAt = তৈরির সময় + TENANT_TRIAL_MONTHS (ডিফল্ট ১২ মাস)।
 const PLANS: PlanDef[] = [
-  {
-    code: 'TRIAL',
-    nameBn: 'ট্রায়াল',
-    nameEn: 'Trial',
-    priceMonthly: 0,
-    entitlements: {
-      max_properties: { int: 1 }, max_spaces: { int: 20 }, max_staff_users: { int: 2 },
-      sms_monthly: { int: 50 }, custom_domain: { bool: false }, data_import: { bool: true }, ai_assistant: { bool: false },
-    },
-  },
   {
     code: 'STARTER',
     nameBn: 'স্টার্টার',
@@ -275,7 +267,7 @@ const PLANS: PlanDef[] = [
     priceMonthly: 2499,
     entitlements: {
       max_properties: { int: 15 }, max_spaces: { int: 300 }, max_staff_users: { int: 10 },
-      sms_monthly: { int: 1000 }, custom_domain: { bool: true }, data_import: { bool: true }, ai_assistant: { bool: false },
+      sms_monthly: { int: 1000 }, custom_domain: { bool: false }, data_import: { bool: true }, ai_assistant: { bool: false },
     },
   },
   {
@@ -286,6 +278,17 @@ const PLANS: PlanDef[] = [
     entitlements: {
       max_properties: { unlimited: true }, max_spaces: { unlimited: true }, max_staff_users: { unlimited: true },
       sms_monthly: { int: 5000 }, custom_domain: { bool: true }, data_import: { bool: true }, ai_assistant: { bool: true },
+    },
+  },
+  {
+    // দাম চুক্তি অনুযায়ী (priceMonthly = null); লিমিট দরকারে tenant ভিত্তিক override এ বদলানো যাবে
+    code: 'ENTERPRISE',
+    nameBn: 'এন্টারপ্রাইজ',
+    nameEn: 'Enterprise',
+    priceMonthly: null,
+    entitlements: {
+      max_properties: { unlimited: true }, max_spaces: { unlimited: true }, max_staff_users: { unlimited: true },
+      sms_monthly: { unlimited: true }, custom_domain: { bool: true }, data_import: { bool: true }, ai_assistant: { bool: true },
     },
   },
 ];
@@ -400,7 +403,7 @@ async function seedPlans() {
     const plan = await prisma.plan.upsert({
       where: { code: p.code },
       create: { code: p.code, nameBn: p.nameBn, nameEn: p.nameEn, priceMonthly: p.priceMonthly },
-      update: { nameBn: p.nameBn, nameEn: p.nameEn, priceMonthly: p.priceMonthly },
+      update: { nameBn: p.nameBn, nameEn: p.nameEn, priceMonthly: p.priceMonthly, isActive: true },
     });
     for (const [key, v] of Object.entries(p.entitlements)) {
       const data = {
@@ -415,7 +418,13 @@ async function seedPlans() {
       });
     }
   }
-  console.log(`✔ Plan: ${PLANS.length}`);
+  // তালিকার বাইরের পুরনো প্ল্যান (যেমন আগের TRIAL) ডিলিট নয়, নিষ্ক্রিয় করা হয়:
+  // কোনো subscription তাতে থাকলে FK ভাঙবে না, কিন্তু নতুন signup এ আর দেখা যাবে না।
+  const retired = await prisma.plan.updateMany({
+    where: { code: { notIn: PLANS.map((p) => p.code) }, isActive: true },
+    data: { isActive: false },
+  });
+  console.log(`✔ Plan: ${PLANS.length}${retired.count ? ` (নিষ্ক্রিয় করা হলো: ${retired.count})` : ''}`);
 }
 
 async function seedReservedSlugs() {

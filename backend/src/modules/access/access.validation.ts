@@ -58,7 +58,12 @@ export const inviteCreateSchema = optionalContact
 export const inviteAcceptSchema = z.object({
   token: z.string().min(40).max(200),
   name: z.string().trim().min(2).max(120),
-  password: z.string().min(12).max(200),
+  // bcrypt ৭২ বাইটের পরের অংশ চুপচাপ বাদ দেয়, তাই লম্বা পাসওয়ার্ড প্রত্যাখ্যান
+  password: z
+    .string()
+    .min(12)
+    .max(200)
+    .refine((p) => Buffer.byteLength(p, "utf8") <= 72, "Password must be at most 72 bytes."),
 });
 
 export type RoleCreateInput = z.infer<typeof roleCreateSchema>;

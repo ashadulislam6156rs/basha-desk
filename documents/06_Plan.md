@@ -218,6 +218,8 @@
 
 | তারিখ | টাস্ক ID | কী করা হলো | সিদ্ধান্ত / বিচ্যুতি / ব্লকার |
 |---|---|---|---|
+| 2026-12-01 | FR-001/002/090/091 | `provisionTenant()` (এক transaction এ tenant+domain+subscription+defaults+owner → READY), `POST /platform/tenants`, `GET /platform/plans`, slug availability; `EntitlementService` (`assertWithinLimit`, `assertFeature`), staff invite এ `max_staff_users` enforce | TRIAL প্ল্যান বাদ, trial = নির্বাচিত প্ল্যানে ১ বছর; ENTERPRISE যোগ; custom_domain শুধু Business+; provisioning এখন sync (job queue পরে) |
+| 2026-12-01 | FR-003/006/091/092/093 | Owner account-setup লিংক (পাসওয়ার্ড ছাড়া Owner → self-invite), tenant list/detail/suspend/reactivate/plan change (downgrade লিমিট চেক), platform invoice issue/mark-paid/void (paid → ACTIVE + অটো reactivate), `subscription-lifecycle` daily job, unit tests (`npm test`) | Platform route: `/platform/tenants/*`, `/platform/billing/*` (plans এখন `/platform/billing/plans`); notification worker না থাকায় রিমাইন্ডার outbox এ QUEUED থাকে |
 | 2026-11-24 | P0-11 | Shared API list-query helper ও ProblemDetails conventions; platform list endpoint-এ search/sort/pagination | Page-based default; বড় তালিকায় cursor pagination অতিরিক্তভাবে করা যাবে |
 
 ## ব্লকার ও খোলা প্রশ্ন (মানুষের উত্তর দরকার)
