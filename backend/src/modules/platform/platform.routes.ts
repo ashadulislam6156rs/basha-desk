@@ -7,6 +7,8 @@ import { AppError } from "../../common/app-error.js";
 import { paginationMeta, parseListQuery } from "../../common/list-query.js";
 import { prisma } from "../../db/prisma.js";
 import { loginRateLimit } from "../../middleware/rate-limit.js";
+import { platformBillingRouter } from "../platform-billing/platform-billing.routes.js";
+import { platformTenantsRouter } from "../platform-tenants/platform-tenants.routes.js";
 import { createTotpSecret, decryptTotpSecret, encryptTotpSecret, totpUri, verifyTotp } from "./totp.js";
 
 const router = Router();
@@ -281,6 +283,10 @@ router.post("/invites/accept", loginRateLimit, async (request, response) => {
 });
 
 router.use(platformAuth, requireSuperAdmin);
+
+// Tenant registry/provisioning ও platform billing (প্রবাহ ১)
+router.use("/tenants", platformTenantsRouter);
+router.use("/billing", platformBillingRouter);
 
 router.get("/invites", async (request, response) => {
   const query = parseListQuery(request.query, ["createdAt", "expiresAt", "email"], "createdAt");

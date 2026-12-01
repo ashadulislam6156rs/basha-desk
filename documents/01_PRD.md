@@ -184,7 +184,7 @@ Renter (ভাড়াটিয়া / occupant)
 | ID | Requirement | অগ্রাধিকার |
 |---|---|---|
 | FR-090 | প্যাকেজ: Starter, Pro, Business, Enterprise (লিমিট entitlement টেবিলে) | MVP |
-| FR-091 | Trial, active, past_due, cancelled স্ট্যাটাস | MVP |
+| FR-091 | Trial, active, past_due, cancelled স্ট্যাটাস। Trial আলাদা প্যাকেজ নয়: signup এ বাছাই করা প্যাকেজেই `TRIALING`, tenant তৈরির সময় থেকে **১ বছর** (`TENANT_TRIAL_MONTHS=12`); মেয়াদ শেষের ৩০/৭/১ দিন আগে Owner কে রিমাইন্ডার; মেয়াদ শেষে `PAST_DUE` + **১৪ দিন grace** (পুরো ব্যবহার চালু); grace শেষে workspace `SUSPENDED` (`PAYMENT_OVERDUE`), ডাটা অক্ষত; invoice paid হলে অটো `READY` | MVP |
 | FR-092 | Platform subscription invoice (Tenant এর ভাড়ার invoice থেকে সম্পূর্ণ আলাদা) | MVP |
 | FR-093 | প্যাকেজ বদল (upgrade/downgrade), downgrade এ লিমিট চেক | V2 |
 

@@ -553,7 +553,7 @@ Platform কাজ `app_platform` রোলে, control-plane টেবিল �
 
 ### 13.4 Provisioning (idempotent job `provision-tenant`)
 ```
-1. tenants(status=PROVISIONING) + tenant_domains(slug.base) + subscriptions(TRIALING)  [একই transaction]
+1. tenants(status=PROVISIONING) + tenant_domains(slug.base) + subscriptions(TRIALING, trial_ends_at = now + ১ বছর)  [একই transaction]
 2. শুধু-একবার seed: system roles বরাদ্দ, charge_types, ledger_accounts, expense_categories, invoice_counters
    (প্রতিটি INSERT ... ON CONFLICT DO NOTHING)
 3. owner users + memberships(OWNER) + invite

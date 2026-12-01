@@ -6,6 +6,7 @@ import { type ListQuery, paginationMeta } from "../../common/list-query.js";
 import { prisma } from "../../db/prisma.js";
 import { withTenantTransaction } from "../../db/tenant-transaction.js";
 import type { TenantContext } from "../../middleware/tenant-context.js";
+import { assertWithinLimit, countTenantUsage } from "../platform-billing/entitlement.service.js";
 import type {
   InviteAcceptInput,
   InviteCreateInput,
@@ -818,6 +819,24 @@ export async function createStaffInvite(
       );
     }
 
+    // Plan limit: active staff + অন্য contact এর pending invite (এই contact এর পুরনো invite নিচে revoke হবে)
+    await assertWithinLimit(tx, tenantId, "max_staff_users", async () => {
+      const [usage, pendingInvites] = await Promise.all([
+        countTenantUsage(tx, tenantId),
+        tx.invite.count({
+          where: {
+            tenantId,
+            status: "PENDING",
+            expiresAt: { gt: new Date() },
+            NOT: { OR: contactClauses },
+            // account-setup invite (পাসওয়ার্ডহীন Owner নিজেকে) আগেই membership এ গোনা হয়েছে
+            invitedBy: { passwordHash: { not: null } },
+          },
+        }),
+      ]);
+      return usage.max_staff_users + pendingInvites;
+    });
+
     await tx.invite.updateMany({
       where: { tenantId, status: "PENDING", OR: contactClauses },
       data: { status: "REVOKED" },
@@ -949,8 +968,38 @@ export async function acceptStaffInvite(
     if (invite.phone) contactClauses.push({ phone: invite.phone });
     const existingUser = await tx.user.findFirst({
       where: { tenantId: tenant.id, kind: "STAFF", OR: contactClauses },
-      select: { id: true },
+      select: { id: true, passwordHash: true },
     });
+
+    // Account setup invite (provisioning এ Owner পাসওয়ার্ড ছাড়া তৈরি হলে নিজের নামে invite):
+    // নতুন user নয়, বিদ্যমান user এর পাসওয়ার্ড সেট করে account চালু করা হয়।
+    if (
+      existingUser &&
+      existingUser.passwordHash === null &&
+      invite.invitedById === existingUser.id
+    ) {
+      const claimed = await tx.invite.updateMany({
+        where: { id: invite.id, status: "PENDING", expiresAt: { gt: new Date() } },
+        data: { status: "ACCEPTED", acceptedAt: new Date() },
+      });
+      if (claimed.count !== 1) {
+        throw new AppError(409, "ERR_INVITE_ALREADY_USED", "Conflict", "This invitation has already been used.");
+      }
+      const user = await tx.user.update({
+        where: { id: existingUser.id },
+        data: { name: input.name, passwordHash, isActive: true },
+        select: { id: true, name: true, email: true, phone: true },
+      });
+      const membership = await tx.membership.findUniqueOrThrow({
+        where: { tenantId_userId: { tenantId: tenant.id, userId: user.id } },
+        select: { id: true, roleId: true, scopeAll: true },
+      });
+      await audit(tx, tenant.id, user.id, "access.account_setup.accept", "invite", invite.id, metadata, {
+        after: { userId: user.id, membershipId: membership.id },
+      });
+      return { user, membership };
+    }
+
     if (existingUser) {
       throw new AppError(
         409,
