@@ -208,7 +208,8 @@
 ### 6.2 Input / Select / Textarea / Phone / Money input
 
 স্টেট: `default, hover, focus, filled, error, disabled, readonly`।
-- Label সবসময় উপরে (placeholder দিয়ে label নয়); required চিহ্ন `*`।
+- Label সবসময় উপরে (placeholder দিয়ে label নয়); required field-এর label-এর শেষে লাল `*` থাকবে, optional field-এ থাকবে না। পুরো অ্যাপে একই নিয়মে marker দেখাতে `FormField` ব্যবহার করো; custom field component হলে একই marker ও styling অনুসরণ করো।
+- Placeholder label-এর বিকল্প নয়। ইনপুটে কী format বা উদাহরণ দিতে হবে তা বোঝাতে সহায়ক placeholder দাও (যেমন email-এ `name@example.com`); label-এর লেখা placeholder-এ পুনরাবৃত্তি কোরো না।
 - Error: বর্ডার `danger`, নিচে বার্তা + আইকন, `aria-invalid`।
 - **Money input:** ডানে-সারিবদ্ধ, `inputmode="decimal"`, ৳ প্রিফিক্স, ২ দশমিক, বাংলা সংখ্যা ইনপুট ইংরেজিতে normalize।
 - **Phone input:** `+880` প্রিফিক্স, `01XXXXXXXXX` ফরম্যাট যাচাই (১১ সংখ্যা, 013-019 অপারেটর কোড)।

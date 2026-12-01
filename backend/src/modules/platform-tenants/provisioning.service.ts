@@ -62,17 +62,25 @@ export async function createOwnerSetupInvite(
   tenantId: string,
   hostname: string,
   owner: { id: string; email: string | null; phone: string | null },
+  ttlHours = env.OWNER_SETUP_TTL_HOURS,
 ) {
   const ownerRole = await tx.role.findFirstOrThrow({
     where: { tenantId: null, code: "OWNER", isSystem: true },
     select: { id: true },
   });
   await tx.invite.updateMany({
-    where: { tenantId, invitedById: owner.id, status: "PENDING" },
+    where: {
+      tenantId,
+      invitedById: owner.id,
+      email: owner.email,
+      phone: owner.phone,
+      status: "PENDING",
+      role: { code: "OWNER" },
+    },
     data: { status: "REVOKED" },
   });
   const token = randomBytes(32).toString("base64url");
-  const expiresAt = new Date(Date.now() + env.OWNER_SETUP_TTL_HOURS * 60 * 60 * 1000);
+  const expiresAt = new Date(Date.now() + ttlHours * 60 * 60 * 1000);
   await tx.invite.create({
     data: {
       tenantId,
@@ -85,9 +93,17 @@ export async function createOwnerSetupInvite(
       expiresAt,
     },
   });
+  const localSlug = hostname.endsWith(`.${env.TENANT_BASE_DOMAIN}`)
+    ? hostname.slice(0, -(`.${env.TENANT_BASE_DOMAIN}`).length)
+    : null;
   const protocol = env.NODE_ENV === "production" ? "https" : "http";
+  const origin = env.NODE_ENV === "production"
+    ? `${protocol}://${hostname}`
+    : env.CORS_ORIGIN.split(",")[0].trim().replace(/\/$/, "");
+  const query = new URLSearchParams({ flow: "owner" });
+  if (env.NODE_ENV === "development" && localSlug) query.set("workspace", localSlug);
   return {
-    setupUrl: `${protocol}://${hostname}/api/v1/access/invites/accept#${token}`,
+    setupUrl: `${origin}/accept-invite?${query.toString()}#${token}`,
     acceptEndpoint: "/api/v1/access/invites/accept",
     expiresAt,
     delivery: "manual" as const,

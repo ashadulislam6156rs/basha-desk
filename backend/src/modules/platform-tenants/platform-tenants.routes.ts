@@ -5,6 +5,7 @@ import { parseListQuery } from "../../common/list-query.js";
 import { checkSlugAvailability, ProvisionTenantSchema, provisionTenant } from "./provisioning.service.js";
 import {
   changeTenantPlan,
+  createOwnerPasswordResetLink,
   getTenantDetail,
   listTenants,
   reactivateTenant,
@@ -66,4 +67,8 @@ platformTenantsRouter.patch("/:id/plan", async (request, response) => {
 
 platformTenantsRouter.post("/:id/owner-setup-link", async (request, response) => {
   response.status(201).json(await regenerateOwnerSetup(tenantId(request), actorOf(request, response)));
+});
+
+platformTenantsRouter.post("/:id/owner-password-reset-link", async (request, response) => {
+  response.status(201).json(await createOwnerPasswordResetLink(tenantId(request), actorOf(request, response)));
 });
