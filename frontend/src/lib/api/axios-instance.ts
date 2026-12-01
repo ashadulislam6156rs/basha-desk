@@ -24,6 +24,10 @@ apiClient.interceptors.request.use((config) => {
   if (developmentTenantSlug) {
     config.headers.set("X-Tenant-Slug", developmentTenantSlug);
   }
+  // Backend এর requireTrustedOrigin সব লেখার request এ এটা চায় (CSRF)
+  if (config.method && !["get", "head", "options"].includes(config.method.toLowerCase())) {
+    config.headers.set("X-Requested-With", "XMLHttpRequest");
+  }
   return config;
 });
 

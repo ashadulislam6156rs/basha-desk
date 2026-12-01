@@ -62,9 +62,22 @@
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
+  /* Status (UI Spec §2.2): bg-status-success-bg text-status-success-fg ইত্যাদি */
+  --color-status-success-fg: var(--status-success-fg);
+  --color-status-success-bg: var(--status-success-bg);
+  --color-status-warning-fg: var(--status-warning-fg);
+  --color-status-warning-bg: var(--status-warning-bg);
+  --color-status-danger-fg: var(--status-danger-fg);
+  --color-status-danger-bg: var(--status-danger-bg);
+  --color-status-info-fg: var(--status-info-fg);
+  --color-status-info-bg: var(--status-info-bg);
+  --color-status-neutral-fg: var(--status-neutral-fg);
+  --color-status-neutral-bg: var(--status-neutral-bg);
 }
 
-:root {
+/* .theme-light: marketing site সবসময় light (brand-locked রং), user এর dark থিম যাই হোক */
+:root,
+.theme-light {
   --background: #f7faf9;
   --foreground: #0f1f1e;
   --card: #ffffff;
@@ -99,6 +112,16 @@
   --sidebar-border: #cfe0dc;
   --sidebar-ring: #4fc3b8;
   --radius: 0.75rem;
+  --status-success-fg: #15803d;
+  --status-success-bg: #dcfce7;
+  --status-warning-fg: #b45309;
+  --status-warning-bg: #fef3c7;
+  --status-danger-fg: #b91c1c;
+  --status-danger-bg: #fee2e2;
+  --status-info-fg: #1d4ed8;
+  --status-info-bg: #dbeafe;
+  --status-neutral-fg: #475569;
+  --status-neutral-bg: #e2e8f0;
 }
 
 .dark {
@@ -135,6 +158,16 @@
   --sidebar-accent-foreground: #e5f0ee;
   --sidebar-border: #294642;
   --sidebar-ring: #7ad7ce;
+  --status-success-fg: #4ade80;
+  --status-success-bg: #0f2e1b;
+  --status-warning-fg: #fbbf24;
+  --status-warning-bg: #33260a;
+  --status-danger-fg: #f87171;
+  --status-danger-bg: #3a1212;
+  --status-info-fg: #60a5fa;
+  --status-info-bg: #0f1f3f;
+  --status-neutral-fg: #9aa9c2;
+  --status-neutral-bg: #1f2a44;
 }
 
 @layer base {
@@ -149,4 +182,70 @@
   body {
     @apply bg-background text-foreground;
   }
+}
+
+.theme-light {
+  color-scheme: light;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+/* ============================ Marketing animation ============================ */
+/* Reveal (AOS এর মতো): <Reveal> এ data-reveal; ভিউতে এলে data-shown="true" */
+[data-reveal] {
+  transition-property: opacity, transform, filter;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-duration: var(--reveal-duration, 800ms);
+  transition-delay: var(--reveal-delay, 0ms);
+  will-change: opacity, transform;
+}
+[data-reveal]:not([data-shown="true"]) {
+  opacity: 0;
+}
+[data-reveal="fade-up"]:not([data-shown="true"]) { transform: translate3d(0, 40px, 0); }
+[data-reveal="fade-down"]:not([data-shown="true"]) { transform: translate3d(0, -40px, 0); }
+[data-reveal="fade-left"]:not([data-shown="true"]) { transform: translate3d(48px, 0, 0); }
+[data-reveal="fade-right"]:not([data-shown="true"]) { transform: translate3d(-48px, 0, 0); }
+[data-reveal="zoom-in"]:not([data-shown="true"]) { transform: scale(0.9); }
+[data-reveal="blur-in"]:not([data-shown="true"]) { filter: blur(12px); transform: scale(1.02); }
+
+@keyframes float-y {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-14px); }
+}
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+@keyframes blob {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33% { transform: translate(30px, -40px) scale(1.08); }
+  66% { transform: translate(-25px, 20px) scale(0.95); }
+}
+@keyframes shimmer-text {
+  to { background-position: 200% center; }
+}
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgb(230 163 75 / 0.55); }
+  100% { box-shadow: 0 0 0 18px rgb(230 163 75 / 0); }
+}
+.animate-float { animation: float-y 6s ease-in-out infinite; }
+.animate-float-slow { animation: float-y 8s ease-in-out infinite; }
+.animate-marquee { animation: marquee 40s linear infinite; }
+.animate-blob { animation: blob 18s ease-in-out infinite; }
+.animate-pulse-ring { animation: pulse-ring 2.2s ease-out infinite; }
+.text-shimmer {
+  background: linear-gradient(90deg, #e6a34b 0%, #f2bb6b 30%, #ffffff 50%, #f2bb6b 70%, #e6a34b 100%);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer-text 6s linear infinite;
+}
+
+/* motion কমাতে চাইলে (OS সেটিং): সব animation বন্ধ, কনটেন্ট সাথে সাথে দেখায় */
+@media (prefers-reduced-motion: reduce) {
+  [data-reveal] { transition: none !important; opacity: 1 !important; transform: none !important; filter: none !important; }
+  .animate-float, .animate-float-slow, .animate-marquee, .animate-blob, .animate-pulse-ring, .text-shimmer { animation: none !important; }
+  .text-shimmer { background: none; color: #f2bb6b; }
 }

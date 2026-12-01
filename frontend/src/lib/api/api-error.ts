@@ -7,6 +7,8 @@ type ProblemDetails = {
   code?: string;
   requestId?: string;
   errors?: Array<{ path: string; code: string; message: string }>;
+  /** বাড়তি field, যেমন duplicate হলে existingRenterId */
+  [extension: string]: unknown;
 };
 
 export class ApiError extends Error {
@@ -14,6 +16,7 @@ export class ApiError extends Error {
   readonly code: string;
   readonly requestId?: string;
   readonly fields: ProblemDetails["errors"];
+  readonly problem: ProblemDetails;
 
   constructor(problem: ProblemDetails) {
     super(problem.detail ?? problem.title ?? "The request could not be completed.");
@@ -22,6 +25,7 @@ export class ApiError extends Error {
     this.code = problem.code ?? "ERR_API";
     this.requestId = problem.requestId;
     this.fields = problem.errors;
+    this.problem = problem;
   }
 }
 
@@ -31,6 +35,7 @@ export function toApiError(error: unknown) {
   if (error instanceof AxiosError) {
     const problem = error.response?.data as ProblemDetails | undefined;
     return new ApiError({
+      ...(problem && typeof problem === "object" ? problem : {}),
       status: error.response?.status,
       detail: problem?.detail ?? error.message,
       code: problem?.code,
