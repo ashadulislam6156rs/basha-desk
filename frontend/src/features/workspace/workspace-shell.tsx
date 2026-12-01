@@ -155,7 +155,7 @@ function NavList({ items, pathname, onNavigate }: { items: NavItem[]; pathname: 
   );
 }
 
-function ShellSkeleton() {
+export function ShellSkeleton() {
   return (
     <div className="min-h-screen bg-muted/40 lg:pl-64">
       <aside className="fixed inset-y-0 left-0 hidden w-64 space-y-3 border-r border-border bg-sidebar p-4 lg:block">

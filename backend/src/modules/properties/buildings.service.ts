@@ -54,7 +54,8 @@ export async function createBuilding(tx: Tx, actor: TenantActor, input: Building
         tenantId: actor.tenantId,
         buildingId: building.id,
         level: i + 1,
-        label: `Floor ${i + 1}`,
+        // label খালি: UI ব্যবহারকারীর ভাষায় level থেকে নাম বানায় ("৩ তলা" / "3rd floor")
+        label: null,
       })),
     });
   }
