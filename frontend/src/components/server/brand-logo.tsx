@@ -10,10 +10,12 @@ type BrandLogoProps = {
 export function BrandLogo({ className, priority = false }: BrandLogoProps) {
   return (
     <Image
-      src="/assets/logos/basha-desk-logo.png"
+      // স্বচ্ছ background এর কপি (মূল PNG এর সাদা background বাদ, margin কাটা); হালকা background এর জন্য।
+      // গাঢ় background এ: সাদা চিপের উপর মূল লোগো, অথবা `brightness-0 invert` (সাদা mono)।
+      src="/assets/logos/basha-desk-logo-transparent.png"
       alt="Basha Desk"
-      width={600}
-      height={320}
+      width={1530}
+      height={476}
       priority={priority}
       className={cn("h-auto w-52 object-contain", className)}
     />

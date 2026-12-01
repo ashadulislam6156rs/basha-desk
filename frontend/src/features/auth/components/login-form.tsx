@@ -31,7 +31,9 @@ export function LoginForm() {
         password: values.password,
         tenantSlug: values.tenantSlug || undefined,
       });
-      router.replace("/dashboard");
+      // session শেষে যে পেজ থেকে এসেছিল সেখানে ফেরা; শুধু নিজের সাইটের path (open redirect নয়)
+      const next = new URLSearchParams(window.location.search).get("next");
+      router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard");
       router.refresh();
     } catch (error) {
       const message = error instanceof ApiError ? error.message : "লগইন করা যায়নি। আবার চেষ্টা করুন।";

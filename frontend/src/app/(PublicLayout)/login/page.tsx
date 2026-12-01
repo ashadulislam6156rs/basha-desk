@@ -1,3 +1,4 @@
+import { CurrentYear } from "@/components/server/current-year";
 import { BrandLogo } from "@/components/server/brand-logo";
 import { LoginForm } from "@/features/auth/components/login-form";
 
@@ -17,7 +18,7 @@ export default function LoginPage() {
             সম্পত্তি, ভাড়াটিয়া, চুক্তি ও আদায়ের সবকিছু এক জায়গা থেকে পরিচালনা করুন।
           </p>
         </div>
-        <p className="text-sm text-primary-foreground/70">© {new Date().getFullYear()} Basha Desk</p>
+        <p className="text-sm text-primary-foreground/70">© <CurrentYear /> Basha Desk</p>
       </section>
 
       <main className="flex items-center justify-center bg-background px-4 py-10 sm:px-6">

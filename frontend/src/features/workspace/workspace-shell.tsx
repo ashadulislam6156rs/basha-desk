@@ -1,0 +1,174 @@
+"use client";
+
+import { LogOut, Menu, MoreHorizontal } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useState, type ReactNode } from "react";
+import { toast } from "sonner";
+import { ThemeToggle } from "@/components/client/theme-toggle";
+import { BrandLogo } from "@/components/server/brand-logo";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ErrorState } from "@/components/common/states";
+import { ApiError } from "@/lib/api/api-error";
+import { cn } from "@/lib/utils";
+import { isActive, visibleNav, type NavItem } from "./nav";
+import { useWorkspace } from "./use-workspace";
+
+/**
+ * Workspace shell (AppFlow §1.4, UI Spec §6.8):
+ *  ডেস্কটপ: বাঁ sidebar (role-ভিত্তিক) + topbar। মোবাইল: নিচে bottom-nav (৪ + "আরও")।
+ *  Session না থাকলে /login এ পাঠায়।
+ */
+export function WorkspaceShell({ children }: { children: ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { profile, user, tenant, membership, permissions, isLoading, error, refetchProfile, logout, isLoggingOut } = useWorkspace();
+  const [moreOpen, setMoreOpen] = useState(false);
+
+  const unauthenticated = !isLoading && !profile && error instanceof ApiError && error.status === 401;
+  useEffect(() => {
+    if (unauthenticated) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+  }, [unauthenticated, router, pathname]);
+
+  if (isLoading || unauthenticated) return <ShellSkeleton />;
+  if (!profile) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-background p-6">
+        <ErrorState error={error} onRetry={() => refetchProfile()} />
+      </main>
+    );
+  }
+
+  const nav = visibleNav(permissions);
+  const bottom = nav.filter((n) => n.bottom).slice(0, 4);
+
+  async function handleLogout() {
+    try {
+      await logout();
+      router.replace("/login");
+    } catch {
+      toast.error("লগআউট করা যায়নি", { description: "আবার চেষ্টা করুন।" });
+    }
+  }
+
+  const userBlock = (
+    <div className="border-t border-sidebar-border p-3">
+      <p className="truncate px-3 text-sm font-semibold">{user?.name}</p>
+      <p className="truncate px-3 text-xs text-muted-foreground">{user?.email ?? user?.phone}</p>
+      <Button variant="ghost" className="mt-2 w-full justify-start" onClick={handleLogout} disabled={isLoggingOut}>
+        <LogOut aria-hidden="true" /> লগআউট
+      </Button>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-muted/40">
+      <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 border-r border-sidebar-border bg-sidebar lg:flex lg:flex-col">
+        <div className="flex h-16 items-center px-6">
+          <Link href="/dashboard" aria-label="ড্যাশবোর্ড">
+            <BrandLogo className="w-36" />
+          </Link>
+        </div>
+        <NavList items={nav} pathname={pathname} />
+        {userBlock}
+      </aside>
+
+      <div className="lg:pl-64">
+        <header className="sticky top-0 z-10 flex h-16 items-center justify-between gap-3 border-b border-border bg-background/95 px-4 backdrop-blur sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <Button variant="ghost" size="icon" className="lg:hidden" aria-label="মেনু খুলুন" onClick={() => setMoreOpen(true)}>
+              <Menu aria-hidden="true" />
+            </Button>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold">{tenant?.name}</p>
+              <p className="truncate text-xs text-muted-foreground">{tenant?.resolvedHost}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <Badge variant="secondary">{membership?.role.nameBn}</Badge>
+          </div>
+        </header>
+
+        <main className="mx-auto w-full max-w-7xl px-4 py-6 pb-24 sm:px-6 lg:pb-8">{children}</main>
+      </div>
+
+      {/* মোবাইল bottom-nav */}
+      <nav aria-label="নিচের নেভিগেশন" className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+        {bottom.map(({ label, href, icon: Icon }) => (
+          <Link
+            key={href}
+            href={href}
+            aria-current={isActive(pathname, href) ? "page" : undefined}
+            className={cn("flex flex-col items-center gap-0.5 py-2 text-[11px]", isActive(pathname, href) ? "font-semibold text-primary" : "text-muted-foreground")}
+          >
+            <Icon aria-hidden="true" className="size-5" />
+            <span className="truncate">{label}</span>
+          </Link>
+        ))}
+        <button type="button" onClick={() => setMoreOpen(true)} className="flex flex-col items-center gap-0.5 py-2 text-[11px] text-muted-foreground">
+          <MoreHorizontal aria-hidden="true" className="size-5" />
+          আরও
+        </button>
+      </nav>
+
+      <Sheet open={moreOpen} onOpenChange={setMoreOpen}>
+        <SheetContent side="left" className="flex w-72 flex-col p-0">
+          <SheetHeader className="border-b border-border">
+            <SheetTitle>
+              <BrandLogo className="w-32" />
+            </SheetTitle>
+          </SheetHeader>
+          <NavList items={nav} pathname={pathname} onNavigate={() => setMoreOpen(false)} />
+          {userBlock}
+        </SheetContent>
+      </Sheet>
+    </div>
+  );
+}
+
+function NavList({ items, pathname, onNavigate }: { items: NavItem[]; pathname: string; onNavigate?: () => void }) {
+  return (
+    <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="মূল নেভিগেশন">
+      {items.map(({ label, href, icon: Icon }) => {
+        const active = isActive(pathname, href);
+        return (
+          <Link
+            key={href}
+            href={href}
+            onClick={onNavigate}
+            aria-current={active ? "page" : undefined}
+            className={cn(
+              "flex h-11 items-center gap-3 rounded-lg px-3",
+              active ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground" : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+            )}
+          >
+            <Icon aria-hidden="true" className="size-5" />
+            {label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+function ShellSkeleton() {
+  return (
+    <div className="min-h-screen bg-muted/40 lg:pl-64">
+      <aside className="fixed inset-y-0 left-0 hidden w-64 space-y-3 border-r border-border bg-sidebar p-4 lg:block">
+        <Skeleton className="h-10 w-36" />
+        {Array.from({ length: 6 }, (_, i) => (
+          <Skeleton key={i} className="h-10 w-full" />
+        ))}
+      </aside>
+      <div className="h-16 border-b border-border bg-background" />
+      <div className="mx-auto max-w-7xl space-y-4 p-6">
+        <Skeleton className="h-8 w-56" />
+        <Skeleton className="h-40 w-full" />
+      </div>
+    </div>
+  );
+}

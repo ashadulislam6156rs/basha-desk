@@ -16,7 +16,8 @@
     "test": "node --import tsx --test \"tests/unit/**/*.test.ts\"",
     "job": "tsx src/jobs/run.ts",
     "test:tenant-isolation": "node --import tsx --test --test-concurrency=1 \"tests/tenant-isolation/**/*.test.ts\"",
-    "test:integration": "node --import tsx --test --test-concurrency=1 \"tests/integration/**/*.test.ts\""
+    "test:integration": "node --import tsx --test --test-concurrency=1 \"tests/integration/**/*.test.ts\"",
+    "db:seed:demo": "tsx prisma/seed-demo.ts"
   },
   "keywords": [],
   "author": "",
