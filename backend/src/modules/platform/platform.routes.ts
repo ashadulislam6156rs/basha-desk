@@ -359,7 +359,7 @@ router.post("/invites", async (request, response) => {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
   const invite = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${email}, 0))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${email}, 0))`;
     await tx.platformInvite.updateMany({ where: { email, status: "PENDING" }, data: { status: "REVOKED", revokedAt: new Date() } });
     const created = await tx.platformInvite.create({
       data: { email, roleId: role.id, invitedByPlatformUserId: response.locals.platformUser.id, tokenHash: inviteTokenHash(token), expiresAt },

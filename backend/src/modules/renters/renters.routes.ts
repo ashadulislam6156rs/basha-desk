@@ -1,0 +1,50 @@
+import { Router, type Request } from "express";
+import { z } from "zod";
+import { parseListQuery } from "../../common/list-query.js";
+import { tenantHandler } from "../../common/tenant-handler.js";
+import { resolveTenantContext } from "../../middleware/tenant-context.js";
+import { requireTenantPermission, requireTenantSession, requireTrustedOrigin } from "../auth/auth.middleware.js";
+import { createRenter, deleteRenter, getRenter, listRenters, revealRenterNid, updateRenter } from "./renters.service.js";
+import { renterCreateSchema, renterListFilterSchema, renterUpdateSchema } from "./renters.validation.js";
+
+// /api/v1/renters
+const id = (request: Request) => z.string().uuid().parse(request.params.id);
+const PHONE_TAKEN = { code: "ERR_RENTER_PHONE_EXISTS", detail: "Another renter already uses this phone number." };
+const can = (code: string, write = false) => (write ? [requireTenantPermission(code), requireTrustedOrigin] : [requireTenantPermission(code)]);
+
+export const rentersRouter = Router();
+rentersRouter.use((_request, response, next) => {
+  response.setHeader("Cache-Control", "no-store");
+  next();
+});
+rentersRouter.use(resolveTenantContext, requireTenantSession);
+
+rentersRouter.get(
+  "/",
+  ...can("renter.view"),
+  tenantHandler(
+    (req, tx, actor) =>
+      listRenters(
+        tx,
+        actor,
+        parseListQuery(req.query, ["fullName", "createdAt", "updatedAt"], "fullName", "asc"),
+        renterListFilterSchema.parse(req.query),
+      ),
+    { raw: true },
+  ),
+);
+rentersRouter.post(
+  "/",
+  ...can("renter.create", true),
+  tenantHandler((req, tx, actor) => createRenter(tx, actor, renterCreateSchema.parse(req.body)), { status: 201, conflict: PHONE_TAKEN }),
+);
+rentersRouter.get("/:id", ...can("renter.view"), tenantHandler((req, tx, actor) => getRenter(tx, actor, id(req))));
+rentersRouter.patch(
+  "/:id",
+  ...can("renter.edit", true),
+  tenantHandler((req, tx, actor) => updateRenter(tx, actor, id(req), renterUpdateSchema.parse(req.body)), { conflict: PHONE_TAKEN }),
+);
+// পুরো NID: সম্পাদনার অধিকার লাগে (শুধু দেখার অধিকারে নয়) এবং প্রতিবার audit হয়।
+// POST (GET নয়) যাতে browser/proxy cache বা history তে না থাকে।
+rentersRouter.post("/:id/nid", ...can("renter.edit", true), tenantHandler((req, tx, actor) => revealRenterNid(tx, actor, id(req))));
+rentersRouter.delete("/:id", ...can("renter.delete", true), tenantHandler((req, tx, actor) => deleteRenter(tx, actor, id(req))));

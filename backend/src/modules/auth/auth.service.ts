@@ -2,7 +2,6 @@ import { createHash, randomBytes } from "node:crypto";
 import { Prisma, type User } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { AppError } from "../../common/app-error.js";
-import { prisma } from "../../db/prisma.js";
 import { withTenantTransaction } from "../../db/tenant-transaction.js";
 import type { TenantContext } from "../../middleware/tenant-context.js";
 import type { LoginInput, ProfileUpdateInput } from "./auth.validation.js";
@@ -239,40 +238,23 @@ export async function authenticateTenantSession(
   tenant: TenantContext,
   token: string,
 ) {
-  const sessionIndex = await prisma.session.findUnique({
-    where: { tokenHash: hashToken(token) },
-    select: { id: true, tenantId: true },
-  });
-  if (!sessionIndex) return null;
-
-  if (sessionIndex.tenantId !== tenant.id) {
-    await prisma.session.updateMany({
-      where: { id: sessionIndex.id, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
-    throw new AppError(
-      401,
-      "ERR_TENANT_SESSION_MISMATCH",
-      "Unauthorized",
-      "This session belongs to a different workspace. Sign in again.",
-    );
-  }
-
   const now = new Date();
+  // RLS: lookup শুধু host থেকে পাওয়া tenant এর context এ। অন্য workspace এর session
+  // এখানে দেখাই যায় না, তাই null (401) ফেরে; host-only cookie তে এমনটা সাধারণত ঘটে না।
   return withTenantTransaction(tenant.id, async (tx) => {
-    const session = await tx.session.findUnique({
-      where: { id: sessionIndex.id },
+    const session = await tx.session.findFirst({
+      where: { tokenHash: hashToken(token), tenantId: tenant.id },
       include: { user: true },
     });
+    if (!session) return null;
     if (
-      !session ||
       session.revokedAt ||
       session.expiresAt <= now ||
       session.absoluteExpiresAt <= now ||
       !session.user.isActive ||
       session.user.kind !== "STAFF"
     ) {
-      if (session && !session.revokedAt) {
+      if (!session.revokedAt) {
         await tx.session.update({
           where: { id: session.id },
           data: { revokedAt: now },

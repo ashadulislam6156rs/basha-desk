@@ -83,7 +83,7 @@ export async function assertWithinLimit(
   const entitlement = plan.entitlements.get(key);
   if (entitlement?.isUnlimited) return;
 
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${tenantId}:${key}`}, 0))`;
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`${tenantId}:${key}`}, 0))`;
   const limit = entitlement?.valueInt ?? 0;
   const used = await countUsage();
   if (used + adding > limit) {
@@ -96,12 +96,15 @@ export async function assertWithinLimit(
   }
 }
 
-/** Live usage for count-based limits (archived/deleted items don't count). Used by
- * plan-change downgrade checks and the platform tenant detail screen. */
+/** Live usage for count-based limits (archived/deleted items don't count; spaces of an
+ * archived property don't count either). Used by create/restore flows, plan-change
+ * downgrade checks and the platform tenant detail screen. */
 export async function countTenantUsage(tx: Tx, tenantId: string) {
   const [properties, spaces, staffUsers] = await Promise.all([
     tx.property.count({ where: { tenantId, isArchived: false, deletedAt: null } }),
-    tx.space.count({ where: { tenantId, isArchived: false, deletedAt: null } }),
+    tx.space.count({
+      where: { tenantId, isArchived: false, deletedAt: null, property: { isArchived: false, deletedAt: null } },
+    }),
     tx.membership.count({ where: { tenantId, isActive: true, user: { kind: "STAFF", isActive: true } } }),
   ]);
   return { max_properties: properties, max_spaces: spaces, max_staff_users: staffUsers };

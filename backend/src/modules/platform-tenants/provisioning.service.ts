@@ -141,7 +141,7 @@ export async function provisionTenant(input: ProvisionTenantInput, source: Provi
     return await prisma.$transaction(
       async (tx) => {
         // Same-slug signups race → একটাই জিতবে
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`slug:${input.slug}`}, 0))`;
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`slug:${input.slug}`}, 0))`;
 
         const tenant = await tx.tenant.create({
           data: { slug: input.slug, name: input.name, status: "PROVISIONING" },

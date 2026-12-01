@@ -70,9 +70,6 @@ export const requireTenantSession: RequestHandler = async (
     };
     next();
   } catch (error) {
-    if (error instanceof AppError && error.code === "ERR_TENANT_SESSION_MISMATCH") {
-      clearTenantSessionCookie(response);
-    }
     next(error);
   }
 };

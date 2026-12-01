@@ -33,7 +33,7 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, request, respo
 
   if (error instanceof AppError) {
     request.log?.warn({ code: error.code, requestId: request.id }, error.message);
-    problem(request, response, error.status, error.code, error.message, error.detail);
+    problem(request, response, error.status, error.code, error.message, error.detail, error.extensions);
     return;
   }
 
