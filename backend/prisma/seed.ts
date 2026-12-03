@@ -341,7 +341,7 @@ async function seedPlatformRoles() {
       nameEn: r.nameEn,
       description: r.description,
       isSuperAdmin: !!r.isSuperAdmin,
-      isSystem: true,
+      isSystem: !!r.isSuperAdmin,
       isActive: true,
     };
     const role = await prisma.platformRole.upsert({ where: { code: r.code }, create: { code: r.code, ...data }, update: data });

@@ -28,6 +28,9 @@ app.use(
       "Idempotency-Key",
       "X-Requested-With",
       "X-Tenant-Slug",
+      "X-Document-Name",
+      "X-Document-Mime",
+      "X-Document-Kind",
     ],
     exposedHeaders: [
       "X-Request-Id",

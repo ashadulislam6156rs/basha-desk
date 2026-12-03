@@ -13,6 +13,7 @@ import type {
   MemberAccessInput,
   RoleCreateInput,
   RoleUpdateInput,
+  StaffUserCreateInput,
 } from "./access.validation.js";
 
 const INVITE_TTL_MS = 72 * 60 * 60 * 1000;
@@ -304,14 +305,15 @@ export async function createCustomRole(
   metadata: AuditMetadata,
 ) {
   return withTenantTransaction(tenantId, async (tx) => {
-    const permissionCodes = await assertPermissionCodes(
-      tx,
-      input.permissionCodes,
-    );
+    const baseRole = input.baseRoleId
+      ? await getAssignableRole(tx, tenantId, input.baseRoleId)
+      : null;
+    const permissionCodes = input.permissionCodes
+      ? await assertPermissionCodes(tx, input.permissionCodes)
+      : baseRole
+        ? baseRole.rolePermissionsByRole.map((entry) => entry.permissionCode)
+        : [];
     assertGrantAuthority(actor, permissionCodes);
-
-    if (input.baseRoleId)
-      await getAssignableRole(tx, tenantId, input.baseRoleId);
     const duplicate = await tx.role.findFirst({
       where: { tenantId, code: input.code },
       select: { id: true },
@@ -496,6 +498,7 @@ export async function listUsers(tenantId: string, query: ListQuery) {
     const where: Prisma.UserWhereInput = {
       tenantId,
       kind: "STAFF",
+      deletedAt: null,
       ...(query.search
         ? {
             OR: [
@@ -563,6 +566,83 @@ export async function listUsers(tenantId: string, query: ListQuery) {
   });
 }
 
+export async function createStaffUser(
+  tenantId: string,
+  actor: AccessActor,
+  input: StaffUserCreateInput,
+  metadata: AuditMetadata,
+) {
+  assertScopeInput(input);
+  const passwordHash = await bcrypt.hash(input.password, 12);
+  return withTenantTransaction(tenantId, async (tx) => {
+    const role = await getAssignableRole(tx, tenantId, input.roleId);
+    if (isOwnerRole(role)) {
+      throw new AppError(422, "ERR_OWNER_ROLE_PROTECTED", "Validation Error", "A Workspace Owner cannot be created from the staff form.");
+    }
+    assertCanAssignRole(actor, role);
+    const propertyIds = input.scopeAll
+      ? []
+      : await assertPropertiesBelongToTenant(tx, tenantId, input.propertyIds);
+    const email = input.email?.trim().toLowerCase();
+    const phone = input.phone ? normalizePhone(input.phone) : undefined;
+    const existing = await tx.user.findFirst({
+      where: { tenantId, kind: "STAFF", OR: [
+        ...(email ? [{ email }] : []),
+        ...(phone ? [{ phone }] : []),
+      ] },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new AppError(409, "ERR_STAFF_USER_EXISTS", "Conflict", "A staff account already exists with this email or phone.");
+    }
+    const user = await tx.user.create({
+      data: { tenantId, kind: "STAFF", name: input.name, email, phone, passwordHash, isActive: true },
+      select: { id: true, name: true, email: true, phone: true, isActive: true },
+    });
+    const membership = await tx.membership.create({
+      data: { tenantId, userId: user.id, roleId: role.id, scopeAll: input.scopeAll, isActive: true },
+      select: { id: true, roleId: true, scopeAll: true, isActive: true },
+    });
+    if (propertyIds.length) {
+      await tx.membershipPropertyScope.createMany({
+        data: propertyIds.map((propertyId) => ({ tenantId, membershipId: membership.id, propertyId })),
+      });
+    }
+    await audit(tx, tenantId, actor.userId, "access.staff.create", "user", user.id, metadata, {
+      after: { name: user.name, email: user.email, phone: user.phone, roleId: role.id, scopeAll: input.scopeAll, propertyIds },
+    });
+    return { ...user, membershipsByUser: [{ ...membership, role: { id: role.id, code: role.code, nameBn: role.nameBn, nameEn: role.nameEn, isSystem: role.isSystem }, membershipPropertyScopesByMembership: propertyIds.map((propertyId) => ({ propertyId })) }] };
+  });
+}
+
+export async function deleteStaffUser(
+  tenantId: string,
+  targetUserId: string,
+  actor: AccessActor,
+  metadata: AuditMetadata,
+) {
+  return withTenantTransaction(tenantId, async (tx) => {
+    const membership = await tx.membership.findUnique({
+      where: { tenantId_userId: { tenantId, userId: targetUserId } },
+      include: { role: true, user: { select: { id: true, name: true, email: true, phone: true, kind: true } } },
+    });
+    if (!membership || membership.user.kind !== "STAFF") {
+      throw new AppError(404, "ERR_STAFF_USER_NOT_FOUND", "Not Found", "Staff user not found.");
+    }
+    if (isOwnerRole(membership.role)) {
+      throw new AppError(403, "ERR_OWNER_PROTECTED", "Forbidden", "A Workspace Owner cannot be deleted.");
+    }
+    await audit(tx, tenantId, actor.userId, "access.staff.delete", "user", targetUserId, metadata, {
+      before: { name: membership.user.name, email: membership.user.email, phone: membership.user.phone, roleId: membership.roleId },
+      after: { deleted: true },
+    });
+    await tx.session.updateMany({ where: { tenantId, userId: targetUserId, revokedAt: null }, data: { revokedAt: new Date() } });
+    await tx.membershipPropertyScope.deleteMany({ where: { tenantId, membershipId: membership.id } });
+    await tx.membership.delete({ where: { id: membership.id } });
+    await tx.user.update({ where: { tenantId_id: { tenantId, id: targetUserId } }, data: { isActive: false, deletedAt: new Date() } });
+  });
+}
+
 export async function assignMemberAccess(
   tenantId: string,
   targetUserId: string,
@@ -574,7 +654,7 @@ export async function assignMemberAccess(
   return withTenantTransaction(tenantId, async (tx) => {
     const [targetUser, targetMembership, nextRole] = await Promise.all([
       tx.user.findFirst({
-        where: { id: targetUserId, tenantId, kind: "STAFF" },
+        where: { id: targetUserId, tenantId, kind: "STAFF", deletedAt: null },
       }),
       tx.membership.findUnique({
         where: { tenantId_userId: { tenantId, userId: targetUserId } },
@@ -595,6 +675,9 @@ export async function assignMemberAccess(
         "Staff user not found.",
       );
     }
+    if (targetMembership && isOwnerRole(targetMembership.role)) {
+      throw new AppError(403, "ERR_OWNER_PROTECTED", "Forbidden", "A Workspace Owner's access cannot be changed here.");
+    }
     assertCanAssignRole(actor, nextRole);
     if (
       targetMembership &&
@@ -606,6 +689,13 @@ export async function assignMemberAccess(
     const propertyIds = input.scopeAll
       ? []
       : await assertPropertiesBelongToTenant(tx, tenantId, input.propertyIds);
+
+    if (input.name && input.name !== targetUser.name) {
+      await tx.user.update({
+        where: { tenantId_id: { tenantId, id: targetUserId } },
+        data: { name: input.name },
+      });
+    }
 
     const membership = await tx.membership.upsert({
       where: { tenantId_userId: { tenantId, userId: targetUserId } },
@@ -649,6 +739,7 @@ export async function assignMemberAccess(
       {
         before: targetMembership
           ? {
+              name: targetUser.name,
               roleId: targetMembership.roleId,
               scopeAll: targetMembership.scopeAll,
               propertyIds:
@@ -659,6 +750,7 @@ export async function assignMemberAccess(
           : {},
         after: {
           userId: targetUserId,
+          name: input.name ?? targetUser.name,
           roleId: nextRole.id,
           scopeAll: input.scopeAll,
           propertyIds,
@@ -681,16 +773,19 @@ export async function setMemberStatus(
       where: { tenantId_userId: { tenantId, userId: targetUserId } },
       include: {
         role: true,
-        user: { select: { id: true, kind: true, isActive: true, name: true } },
+        user: { select: { id: true, kind: true, isActive: true, name: true, deletedAt: true } },
       },
     });
-    if (!membership || membership.user.kind !== "STAFF") {
+    if (!membership || membership.user.kind !== "STAFF" || membership.user.deletedAt) {
       throw new AppError(
         404,
         "ERR_STAFF_USER_NOT_FOUND",
         "Not Found",
         "Staff user not found.",
       );
+    }
+    if (isOwnerRole(membership.role)) {
+      throw new AppError(403, "ERR_OWNER_PROTECTED", "Forbidden", "A Workspace Owner cannot be deactivated here.");
     }
     if (!isActive) await assertNotLastOwner(tx, tenantId, membership);
 

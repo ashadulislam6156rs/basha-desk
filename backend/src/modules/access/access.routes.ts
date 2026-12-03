@@ -11,6 +11,8 @@ import {
   inviteCreateController,
   inviteListController,
   inviteRevokeController,
+  staffUserCreateController,
+  staffUserDeleteController,
   memberAccessController,
   memberStatusController,
   permissionListController,
@@ -70,6 +72,18 @@ accessRouter.get(
   "/users",
   requireTenantPermission("staff_user.view"),
   userListController,
+);
+accessRouter.post(
+  "/users",
+  requireTenantPermission("staff_user.create"),
+  requireTrustedOrigin,
+  staffUserCreateController,
+);
+accessRouter.delete(
+  "/users/:userId",
+  requireTenantPermission("staff_user.delete"),
+  requireTrustedOrigin,
+  staffUserDeleteController,
 );
 accessRouter.put(
   "/users/:userId/access",

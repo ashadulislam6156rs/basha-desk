@@ -7,6 +7,7 @@ const EnvSchema = z.object({
     .default("development"),
   PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
   DATABASE_URL: z.string().url(),
+  DOCUMENT_STORAGE_DIR: z.string().min(1).default(".data/documents"),
   CORS_ORIGIN: z.string().default("http://localhost:3000"),
   PLATFORM_INVITE_ORIGIN: z.string().url().default("http://localhost:4000"),
   // Renter NID: AES-256-GCM (৩২ বাইট = ৬৪ hex)। না থাকলে NID সংরক্ষণ বন্ধ (503), বাকি সব চলে।

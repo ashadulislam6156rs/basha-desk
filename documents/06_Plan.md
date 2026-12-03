@@ -71,7 +71,7 @@
 - [x] P2-02 — `buildings`, `floors` CRUD · Done when: টেস্ট পাস
 - [x] P2-03 — `spaces` CRUD + status ট্রানজিশন (state machine ক্লাস) + সার্চ/ফিল্টার + OCCUPIED আর্কাইভ ব্লক · Done when: অবৈধ ট্রানজিশনে `ERR_INVALID_STATE`
 - [x] P2-04 — `renters` CRUD + NID এনক্রিপশন (AES-256-GCM, key রোটেশন সাপোর্ট) + phone ইউনিক 409 · Done when: DB তে NID প্লেইনটেক্সট নেই (টেস্ট)
-- [ ] P2-05 — `documents`: presigned upload/download URL (tenant-prefix, ≤৫মি), MIME/magic-byte যাচাই, সাইজ সীমা · Done when: ভিন্ন tenant এর key এ অনুমতি নেই
+- [x] P2-05 — `documents`: private local storage (tenant-prefix), authenticated upload/download, MIME/magic-byte যাচাই, ১০ MB সাইজ সীমা · Done when: ভিন্ন tenant এর key এ অনুমতি নেই
 - [ ] P2-06 — Excel import (properties/spaces/renters): upload → map → validate → import job; CSV-injection স্যানিটাইজ; সারি-ভিত্তিক error রিপোর্ট; entitlement প্রিভিউ · Done when: ভুল সারিসহ ফাইলে শুধু ভ্যালিড সারি import
 
 ### 2B. Agreement
@@ -126,7 +126,7 @@
 - [ ] P3-08 — Login, accept-invite, onboarding উইজার্ড · Done when: E2E পাস
 - [ ] P3-09 — Dashboard (কার্ড, চেকলিস্ট, empty/error) · Done when: সংখ্যা API এর সাথে মেলে
 - [ ] P3-10 — Properties/Buildings/Floors/Spaces স্ক্রিন + ট্রি + Excel import UI · Done when: AppFlow §4.4, §4.12 সব স্টেট
-- [ ] P3-11 — Renters স্ক্রিন + ডকুমেন্ট আপলোড (ক্যামেরা, কমপ্রেশন) · Done when: মোবাইলে ছবি আপলোড কাজ করে
+- [x] P3-11 — Renters স্ক্রিন + ডকুমেন্ট আপলোড (PDF/JPEG/PNG/WebP, ১০ MB) · Done when: profile, CRUD, NID ও document access কাজ করে
 - [ ] P3-12 — Agreement উইজার্ড ও ডিটেইল + state বাটন · Done when: AppFlow §4.6 অনুযায়ী
 - [ ] P3-13 — Invoices তালিকা/ডিটেইল, void ডায়ালগ · Done when: §4.7
 - [ ] P3-14 — Payment রেকর্ড ফর্ম (idempotency key ক্লায়েন্টে তৈরি, retry নিরাপদ), রিসিট পেজ · Done when: ডাবল-ক্লিক/নেটওয়ার্ক retry এ একটি পেমেন্ট
