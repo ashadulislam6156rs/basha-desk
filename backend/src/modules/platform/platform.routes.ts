@@ -227,6 +227,46 @@ router.use(platformAuth, requireSuperAdmin);
 router.use("/tenants", platformTenantsRouter);
 router.use("/billing", platformBillingRouter);
 
+router.get("/audit-logs", async (request, response) => {
+  const query = parseListQuery(request.query, ["createdAt", "action", "entityType"], "createdAt");
+  const filters = z.object({
+    action: z.string().trim().max(120).optional(),
+    entityType: z.string().trim().max(120).optional(),
+    from: z.coerce.date().optional(),
+    to: z.coerce.date().optional(),
+  }).parse(request.query);
+  if (filters.from && filters.to && filters.from > filters.to) {
+    throw new AppError(422, "ERR_INVALID_DATE_RANGE", "Validation Error", "The start date must be before the end date.");
+  }
+  const where: Prisma.PlatformAuditLogWhereInput = {
+    ...(filters.action ? { action: { contains: filters.action, mode: "insensitive" } } : {}),
+    ...(filters.entityType ? { entityType: { contains: filters.entityType, mode: "insensitive" } } : {}),
+    ...(filters.from || filters.to ? { createdAt: { ...(filters.from ? { gte: filters.from } : {}), ...(filters.to ? { lt: new Date(filters.to.getTime() + 24 * 60 * 60 * 1000) } : {}) } } : {}),
+    ...(query.search ? { OR: [
+      { action: { contains: query.search, mode: "insensitive" } },
+      { entityType: { contains: query.search, mode: "insensitive" } },
+      { entityId: { contains: query.search, mode: "insensitive" } },
+      { tenantId: { contains: query.search, mode: "insensitive" } },
+      { requestId: { contains: query.search, mode: "insensitive" } },
+      { ip: { contains: query.search, mode: "insensitive" } },
+      { platformUser: { is: { name: { contains: query.search, mode: "insensitive" } } } },
+      { platformUser: { is: { email: { contains: query.search, mode: "insensitive" } } } },
+    ] } : {}),
+  };
+  const orderBy = [{ [query.sort]: query.order }, { id: "desc" }] as Prisma.PlatformAuditLogOrderByWithRelationInput[];
+  const [logs, total] = await prisma.$transaction([
+    prisma.platformAuditLog.findMany({
+      where,
+      include: { platformUser: { select: { id: true, name: true, email: true } } },
+      orderBy,
+      skip: query.skip,
+      take: query.take,
+    }),
+    prisma.platformAuditLog.count({ where }),
+  ]);
+  response.json({ data: logs, meta: paginationMeta(query.page, query.pageSize, total) });
+});
+
 router.get("/invites", async (request, response) => {
   const query = parseListQuery(request.query, ["createdAt", "expiresAt", "email"], "createdAt");
   const where: Prisma.PlatformInviteWhereInput = {

@@ -14,7 +14,7 @@ const navigation = [
   { label: "Tenants & workspaces", href: "/platform/tenants", icon: Building2, available: true },
   { label: "Subscriptions & billing", href: "/platform/billing", icon: CreditCard, available: false },
   { label: "Platform team", href: "/platform/team", icon: UsersRound, available: true },
-  { label: "Audit log", href: "/platform/audit", icon: ScrollText, available: false },
+  { label: "Audit log", href: "/platform/audit", icon: ScrollText, available: true },
 ] as const;
 
 export function PlatformAdminShell({ children }: Readonly<{ children: ReactNode }>) {
