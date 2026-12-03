@@ -25,17 +25,10 @@ export type PlatformTeamUser = {
   email: string;
   name: string;
   isActive: boolean;
+  isDeleted: boolean;
+  verificationPending: boolean;
   lastLoginAt: string | null;
   role: Pick<PlatformRole, "id" | "code" | "nameBn" | "nameEn" | "isSuperAdmin">;
-};
-
-export type PlatformInvite = {
-  id: string;
-  email: string;
-  status: string;
-  expiresAt: string;
-  createdAt: string;
-  role: Pick<PlatformRole, "id" | "code" | "nameBn" | "nameEn">;
 };
 
 type Page<T> = { data: T[]; meta: { page: number; total: number; totalPages: number } };
@@ -60,23 +53,22 @@ export async function listPlatformPermissions() {
   return response.data.data;
 }
 
-export async function listPlatformInvites(search = "") {
-  const response = await apiClient.get<Page<PlatformInvite>>("/platform/invites", { params: { search, pageSize: 100, sort: "createdAt", order: "desc" } });
-  return response.data;
-}
-
-export async function createPlatformInvite(input: { email: string; roleId: string }) {
-  const response = await apiClient.post<{ id: string; email: string; role: PlatformRole; expiresAt: string; acceptUrl: string; delivery: string }>("/platform/invites", input);
-  return response.data;
-}
-
-export async function revokePlatformInvite(id: string) {
-  await apiClient.delete(`/platform/invites/${id}`);
-}
-
-export async function changePlatformUserRole(id: string, roleId: string) {
-  const response = await apiClient.patch<{ user: PlatformTeamUser }>(`/platform/users/${id}/role`, { roleId });
+export async function createPlatformUser(input: { name: string; email: string; roleId: string }) {
+  const response = await apiClient.post<{ user: PlatformTeamUser }>("/platform/users", input);
   return response.data.user;
+}
+
+export async function sendPlatformUserVerification(id: string) {
+  await apiClient.post(`/platform/users/${id}/verification`);
+}
+
+export async function updatePlatformUser(id: string, input: { name: string; roleId: string }) {
+  const response = await apiClient.patch<{ user: PlatformTeamUser }>(`/platform/users/${id}`, input);
+  return response.data.user;
+}
+
+export async function deletePlatformUser(id: string) {
+  await apiClient.delete(`/platform/users/${id}`);
 }
 
 export async function setPlatformUserActive(id: string, isActive: boolean) {

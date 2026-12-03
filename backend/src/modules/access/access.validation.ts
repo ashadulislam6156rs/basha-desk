@@ -16,7 +16,10 @@ export const roleCreateSchema = z.object({
   nameEn: z.string().trim().min(2).max(120),
   description: z.string().trim().max(500).optional(),
   baseRoleId: uuid.optional(),
-  permissionCodes: z.array(z.string().trim().min(3).max(120)).min(1).max(200),
+  permissionCodes: z.array(z.string().trim().min(3).max(120)).min(1).max(200).optional(),
+}).refine((value) => Boolean(value.baseRoleId || value.permissionCodes?.length), {
+  message: "Choose a base role or at least one permission.",
+  path: ["permissionCodes"],
 });
 
 export const roleUpdateSchema = z
@@ -35,9 +38,23 @@ export const roleUpdateSchema = z
   });
 
 export const memberAccessSchema = z.object({
+  name: z.string().trim().min(2).max(120).optional(),
   roleId: uuid,
   scopeAll: z.boolean().default(false),
   propertyIds: z.array(uuid).max(500).default([]),
+});
+
+export const staffUserCreateSchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  email: z.string().trim().email().max(254).optional(),
+  phone: z.string().trim().min(6).max(30).optional(),
+  password: z.string().min(12).max(200),
+  roleId: uuid,
+  scopeAll: z.boolean().default(false),
+  propertyIds: z.array(uuid).max(500).default([]),
+}).refine((value) => Boolean(value.email || value.phone), {
+  message: "An email address or phone number is required.",
+  path: ["email"],
 });
 
 export const memberStatusSchema = z.object({
@@ -69,6 +86,7 @@ export const inviteAcceptSchema = z.object({
 export type RoleCreateInput = z.infer<typeof roleCreateSchema>;
 export type RoleUpdateInput = z.infer<typeof roleUpdateSchema>;
 export type MemberAccessInput = z.infer<typeof memberAccessSchema>;
+export type StaffUserCreateInput = z.infer<typeof staffUserCreateSchema>;
 export type MemberStatusInput = z.infer<typeof memberStatusSchema>;
 export type InviteCreateInput = z.infer<typeof inviteCreateSchema>;
 export type InviteAcceptInput = z.infer<typeof inviteAcceptSchema>;

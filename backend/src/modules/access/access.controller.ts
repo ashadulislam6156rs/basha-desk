@@ -5,8 +5,10 @@ import {
   acceptStaffInvite,
   assignMemberAccess,
   createCustomRole,
+  createStaffUser,
   createStaffInvite,
   deleteCustomRole,
+  deleteStaffUser,
   listInvites,
   listPermissions,
   listRoles,
@@ -25,6 +27,7 @@ import {
   parseUuid,
   roleCreateSchema,
   roleUpdateSchema,
+  staffUserCreateSchema,
 } from "./access.validation.js";
 
 function currentActor(response: Parameters<RequestHandler>[1]): AccessActor {
@@ -115,6 +118,28 @@ export const userListController: RequestHandler = async (request, response) => {
   );
   const result = await listUsers(response.locals.tenantContext.id, query);
   response.json(result);
+};
+
+export const staffUserCreateController: RequestHandler = async (request, response) => {
+  const input = staffUserCreateSchema.parse(request.body);
+  assertPasswordByteLength(input.password);
+  const user = await createStaffUser(
+    response.locals.tenantContext.id,
+    currentActor(response),
+    input,
+    requestMetadata(request),
+  );
+  response.status(201).json({ data: user });
+};
+
+export const staffUserDeleteController: RequestHandler = async (request, response) => {
+  await deleteStaffUser(
+    response.locals.tenantContext.id,
+    parseUuid(request.params.userId, "user ID"),
+    currentActor(response),
+    requestMetadata(request),
+  );
+  response.status(204).end();
 };
 
 export const memberAccessController: RequestHandler = async (

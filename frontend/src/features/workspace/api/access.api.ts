@@ -106,9 +106,18 @@ export async function deleteWorkspaceRole(id: string) {
   await apiClient.delete(`/access/roles/${id}`);
 }
 
-export async function assignWorkspaceMember(id: string, input: { roleId: string; scopeAll: boolean; propertyIds: string[] }) {
+export async function assignWorkspaceMember(id: string, input: { name: string; roleId: string; scopeAll: boolean; propertyIds: string[] }) {
   const response = await apiClient.put<DataEnvelope<unknown>>(`/access/users/${id}/access`, input);
   return response.data.data;
+}
+
+export async function createWorkspaceMember(input: { name: string; email?: string; phone?: string; password: string; roleId: string; scopeAll: boolean; propertyIds: string[] }) {
+  const response = await apiClient.post<DataEnvelope<WorkspaceMember>>("/access/users", input);
+  return response.data.data;
+}
+
+export async function deleteWorkspaceMember(id: string) {
+  await apiClient.delete(`/access/users/${id}`);
 }
 
 export async function setWorkspaceMemberActive(id: string, isActive: boolean) {

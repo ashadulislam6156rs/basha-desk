@@ -81,11 +81,12 @@ const auditView = (r: { fullName: string; phone: string; email: string | null; n
 });
 
 /** তালিকা/ডিটেইলের জন্য: চলমান space ও মোট বকেয়া। */
-async function occupancyAndDues(tx: Tx, tenantId: string, renterIds: string[]) {
+async function occupancyAndDues(tx: Tx, tenantId: string, renterIds: string[], scope: TenantActor["scope"]) {
   if (renterIds.length === 0) return { spaces: new Map(), dues: new Map() };
+  const propertyFilter = scope.all ? {} : { propertyId: { in: [...scope.ids] } };
   const [agreements, invoices] = await Promise.all([
     tx.agreement.findMany({
-      where: { tenantId, renterId: { in: renterIds }, ...RUNNING },
+      where: { tenantId, renterId: { in: renterIds }, ...RUNNING, ...propertyFilter },
       select: {
         renterId: true,
         agreementSpacesByAgreement: {
@@ -95,7 +96,7 @@ async function occupancyAndDues(tx: Tx, tenantId: string, renterIds: string[]) {
     }),
     tx.invoice.groupBy({
       by: ["renterId"],
-      where: { tenantId, renterId: { in: renterIds }, status: { in: [...UNPAID] } },
+      where: { tenantId, renterId: { in: renterIds }, status: { in: [...UNPAID] }, ...propertyFilter },
       _sum: { total: true, paidAmount: true },
     }),
   ]);
@@ -136,7 +137,7 @@ export async function listRenters(tx: Tx, actor: TenantActor, query: ListQuery, 
     tx.renter.findMany({ where, select: renterSelect, orderBy, skip: query.skip, take: query.take }),
     tx.renter.count({ where }),
   ]);
-  const { spaces, dues } = await occupancyAndDues(tx, actor.tenantId, items.map((r) => r.id));
+  const { spaces, dues } = await occupancyAndDues(tx, actor.tenantId, items.map((r) => r.id), actor.scope);
   return {
     data: items.map((r) => ({ ...r, activeSpaces: spaces.get(r.id) ?? [], outstanding: dues.get(r.id) ?? "0.00" })),
     meta: paginationMeta(query.page, query.pageSize, total),
@@ -147,7 +148,7 @@ export async function getRenter(tx: Tx, actor: TenantActor, renterId: string) {
   const { nidEnc: _nid, ...renter } = await findScopedRenter(tx, actor, renterId);
   const [agreements, extra] = await Promise.all([
     tx.agreement.findMany({
-      where: { tenantId: actor.tenantId, renterId },
+      where: { tenantId: actor.tenantId, renterId, ...(actor.scope.all ? {} : { propertyId: { in: [...actor.scope.ids] } }) },
       orderBy: { startDate: "desc" },
       select: {
         id: true,
@@ -159,7 +160,7 @@ export async function getRenter(tx: Tx, actor: TenantActor, renterId: string) {
         agreementSpacesByAgreement: { select: { space: { select: { id: true, code: true } } } },
       },
     }),
-    occupancyAndDues(tx, actor.tenantId, [renterId]),
+    occupancyAndDues(tx, actor.tenantId, [renterId], actor.scope),
   ]);
   return {
     ...renter,
