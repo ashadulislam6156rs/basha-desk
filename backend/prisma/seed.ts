@@ -459,7 +459,7 @@ async function seedSuperAdminUser() {
   await prisma.platformUser.create({
     data: { email, name: process.env.SEED_SUPER_ADMIN_NAME ?? 'Super Admin', passwordHash, roleId: role.id },
   });
-  console.log(`✔ Super Admin created: ${email}  (প্রথম লগইনে MFA চালু ও পাসওয়ার্ড বদলান)`);
+  console.log(`✔ Super Admin created: ${email}  (প্রথম লগইনে পাসওয়ার্ড বদলান)`);
 }
 
 async function main() {

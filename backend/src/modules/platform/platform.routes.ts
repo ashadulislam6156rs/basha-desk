@@ -9,7 +9,6 @@ import { prisma } from "../../db/prisma.js";
 import { loginRateLimit } from "../../middleware/rate-limit.js";
 import { platformBillingRouter } from "../platform-billing/platform-billing.routes.js";
 import { platformTenantsRouter } from "../platform-tenants/platform-tenants.routes.js";
-import { createTotpSecret, decryptTotpSecret, encryptTotpSecret, totpUri, verifyTotp } from "./totp.js";
 
 const router = Router();
 const PLATFORM_COOKIE = "platform_sid";
@@ -23,8 +22,7 @@ router.get("/accept-invite", (_request, response) => {
 :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#183330;background:#f3f7f6}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px}main{width:min(100%,520px);background:#fff;border:1px solid #dce8e5;border-radius:18px;padding:32px;box-shadow:0 18px 55px #123b3512}.brand{color:#114f4d;font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}h1{margin:14px 0 8px;font-size:28px;letter-spacing:-.03em}p{color:#526663;line-height:1.55}.field{display:grid;gap:7px;margin:16px 0}label{font-size:13px;font-weight:650}input{width:100%;padding:12px;border:1px solid #cbd9d6;border-radius:9px;font:inherit}button{width:100%;padding:12px;border:0;border-radius:9px;background:#114f4d;color:white;font:inherit;font-weight:700;cursor:pointer}button:disabled{opacity:.55;cursor:wait}.notice{padding:12px;border-radius:9px;background:#eef5f3;color:#38514d;font-size:13px;overflow-wrap:anywhere}.error{color:#a52e2e}.hidden{display:none!important}code{overflow-wrap:anywhere}footer{margin-top:22px;color:#71827f;font-size:12px}
 </style></head><body><main><div class="brand">Basha Desk</div><h1>Accept platform invitation</h1><p id="intro">Checking your invitation…</p><p id="error" class="error hidden" role="alert"></p>
 <form id="accept" class="hidden"><div class="notice" id="invite"></div><div class="field"><label for="name">Full name</label><input id="name" name="name" autocomplete="name" required minlength="2" maxlength="120"></div><div class="field"><label for="password">Create password</label><input id="password" name="password" type="password" autocomplete="new-password" required minlength="12"><small>Use at least 12 characters.</small></div><button id="acceptButton">Create account and continue</button></form>
-<section id="mfa" class="hidden"><h2>Secure your account with MFA</h2><p>Add this secret to your authenticator app. Enter the six-digit code to finish setup.</p><div class="notice"><strong>Secret:</strong> <code id="secret"></code><br><br><strong>Authenticator URI:</strong> <code id="uri"></code></div><div class="field"><label for="code">Authenticator code</label><input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"></div><button id="confirmButton">Enable MFA</button></section>
-<section id="done" class="hidden"><div class="notice">Your platform account is ready and MFA is enabled. This page can now be closed.</div></section><footer>Invitation links expire after 72 hours and can be used once.</footer></main><script src="/api/v1/platform/accept-invite.js" defer></script></body></html>`);
+<section id="done" class="hidden"><div class="notice">Your platform account is ready. You can now sign in.</div></section><footer>Invitation links expire after 72 hours and can be used once.</footer></main><script src="/api/v1/platform/accept-invite.js" defer></script></body></html>`);
 });
 
 router.get("/accept-invite.js", (_request, response) => {
@@ -33,8 +31,6 @@ const $ = (id) => document.getElementById(id);
 const token = location.hash.slice(1);
 history.replaceState(null, "", location.pathname);
 let email = "";
-let password = "";
-let accepted = false;
 function showError(message) { $("error").textContent = message; $("error").classList.remove("hidden"); }
 async function post(path, body) {
   const response = await fetch("/api/v1/platform" + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -54,24 +50,9 @@ async function post(path, body) {
 $("accept").addEventListener("submit", async (event) => {
   event.preventDefault();
   const button = $("acceptButton"); button.disabled = true;
-  password = $("password").value;
   try {
-    if (!accepted) {
-      await post("/invites/accept", { token, name: $("name").value, password });
-      accepted = true;
-    }
-    const setup = await post("/auth/mfa/setup", { email, password });
-    $("accept").classList.add("hidden"); $("mfa").classList.remove("hidden");
-    $("secret").textContent = setup.secret; $("uri").textContent = setup.otpauthUrl;
-    $("intro").textContent = "Account created. Finish MFA setup before using the platform.";
-  } catch (error) { showError(error.message); button.disabled = false; }
-});
-
-$("confirmButton").addEventListener("click", async () => {
-  const button = $("confirmButton"); button.disabled = true;
-  try {
-    await post("/auth/mfa/confirm", { email, password, code: $("code").value });
-    password = ""; $("mfa").classList.add("hidden"); $("done").classList.remove("hidden");
+    await post("/invites/accept", { token, name: $("name").value, password: $("password").value });
+    $("accept").classList.add("hidden"); $("done").classList.remove("hidden");
     $("intro").textContent = "Welcome to Basha Desk.";
   } catch (error) { showError(error.message); button.disabled = false; }
 });
@@ -114,7 +95,7 @@ async function audit(
 async function credentials(email: string, password: string) {
   const user = await prisma.platformUser.findUnique({
     where: { email },
-    include: { role: true, platformMfa: true },
+    include: { role: true },
   });
   if (!user || !user.isActive || !(await bcrypt.compare(password, user.passwordHash))) {
     throw new AppError(401, "ERR_INVALID_CREDENTIALS", "Unauthorized", "Email or password is incorrect.");
@@ -150,15 +131,12 @@ const platformAuth: RequestHandler = async (request, response, next) => {
       where: { tokenHash: inviteTokenHash(token) },
       include: {
         platformUser: {
-          include: { role: true, platformMfa: true },
+          include: { role: true },
         },
       },
     });
     if (!session || session.revokedAt || session.expiresAt <= new Date() || !session.platformUser.isActive) {
       throw new AppError(401, "ERR_UNAUTHENTICATED", "Unauthorized", "Platform session is invalid or expired.");
-    }
-    if (!session.platformUser.platformMfa?.enabledAt) {
-      throw new AppError(403, "ERR_MFA_REQUIRED", "Forbidden", "Enable MFA before using platform administration.");
     }
     if (!session.platformUser.role.isActive) {
       throw new AppError(403, "ERR_PLATFORM_ROLE_INACTIVE", "Forbidden", "This platform role is inactive.");
@@ -180,48 +158,9 @@ const requireSuperAdmin: RequestHandler = (_request, response, next) => {
   next();
 };
 
-router.post("/auth/mfa/setup", loginRateLimit, async (request, response) => {
+router.post("/auth/login", loginRateLimit, async (request, response) => {
   const input = z.object({ email: z.string().email().max(254), password: z.string().min(1).max(200) }).parse(request.body);
   const user = await credentials(input.email, input.password);
-  if (user.platformMfa?.enabledAt) {
-    throw new AppError(409, "ERR_MFA_ALREADY_ENABLED", "Conflict", "MFA is already enabled for this account.");
-  }
-  const secret = createTotpSecret();
-  await prisma.platformMfa.upsert({
-    where: { platformUserId: user.id },
-    create: { platformUserId: user.id, totpSecretEnc: encryptTotpSecret(secret), recoveryCodesHash: [] },
-    update: { totpSecretEnc: encryptTotpSecret(secret), enabledAt: null, recoveryCodesHash: [] },
-  });
-  response.json({
-    message: "Add this account to an authenticator app, then confirm with the current six-digit code.",
-    secret,
-    otpauthUrl: totpUri(secret, user.email),
-  });
-});
-
-router.post("/auth/mfa/confirm", loginRateLimit, async (request, response) => {
-  const input = z.object({ email: z.string().email().max(254), password: z.string().min(1).max(200), code: z.string().regex(/^\d{6}$/) }).parse(request.body);
-  const user = await credentials(input.email, input.password);
-  const mfa = user.platformMfa;
-  if (!mfa || mfa.enabledAt || !verifyTotp(decryptTotpSecret(mfa?.totpSecretEnc ?? ""), input.code)) {
-    throw new AppError(401, "ERR_INVALID_MFA_CODE", "Unauthorized", "MFA setup or verification failed.");
-  }
-  await prisma.platformMfa.update({ where: { platformUserId: user.id }, data: { enabledAt: new Date() } });
-  await issueSession(user.id, request, response);
-  await audit(user.id, "platform.auth.mfa_enabled", "platform_user", user.id, { enabled: true }, request);
-  response.json({ user: { id: user.id, email: user.email, name: user.name, role: user.role.code } });
-});
-
-router.post("/auth/login", loginRateLimit, async (request, response) => {
-  const input = z.object({ email: z.string().email().max(254), password: z.string().min(1).max(200), code: z.string().regex(/^\d{6}$/).optional() }).parse(request.body);
-  const user = await credentials(input.email, input.password);
-  const mfa = user.platformMfa;
-  if (!mfa?.enabledAt) {
-    throw new AppError(403, "ERR_MFA_SETUP_REQUIRED", "MFA Setup Required", "Set up MFA before signing in to the platform.");
-  }
-  if (!input.code || !verifyTotp(decryptTotpSecret(mfa.totpSecretEnc), input.code)) {
-    throw new AppError(401, "ERR_INVALID_MFA_CODE", "Unauthorized", "Email, password, or MFA code is incorrect.");
-  }
   await prisma.platformUser.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   await issueSession(user.id, request, response);
   await audit(user.id, "platform.auth.login", "platform_user", user.id, {}, request);
@@ -279,7 +218,7 @@ router.post("/invites/accept", loginRateLimit, async (request, response) => {
     });
     return created;
   });
-  response.status(201).json({ user: result, mfaSetupRequired: true, next: "/api/v1/platform/auth/mfa/setup" });
+  response.status(201).json({ user: result });
 });
 
 router.use(platformAuth, requireSuperAdmin);
@@ -319,7 +258,7 @@ router.get("/roles", async (request, response) => {
   const [roles, total] = await prisma.$transaction([
     prisma.platformRole.findMany({
       where,
-      select: { id: true, code: true, nameBn: true, nameEn: true, description: true, isSuperAdmin: true, isSystem: true, isActive: true },
+      select: { id: true, code: true, nameBn: true, nameEn: true, description: true, isSuperAdmin: true, isSystem: true, isActive: true, _count: { select: { platformUsersByRole: true, platformRolePermissionsByRole: true } } },
       orderBy,
       skip: query.skip,
       take: query.take,
@@ -327,6 +266,86 @@ router.get("/roles", async (request, response) => {
     prisma.platformRole.count({ where }),
   ]);
   response.json({ data: roles, meta: paginationMeta(query.page, query.pageSize, total) });
+});
+
+router.get("/permissions", async (_request, response) => {
+  const permissions = await prisma.platformPermission.findMany({
+    orderBy: [{ module: "asc" }, { sortOrder: "asc" }, { code: "asc" }],
+    select: { code: true, module: true, action: true, descriptionBn: true, descriptionEn: true },
+  });
+  response.json({ data: permissions });
+});
+
+router.get("/roles/:id", async (request, response) => {
+  const id = z.string().uuid().parse(request.params.id);
+  const role = await prisma.platformRole.findUnique({
+    where: { id },
+    include: { platformRolePermissionsByRole: { select: { permissionCode: true } } },
+  });
+  if (!role) throw new AppError(404, "ERR_PLATFORM_ROLE_NOT_FOUND", "Not Found", "Platform role not found.");
+  response.json({ role: { ...role, permissionCodes: role.platformRolePermissionsByRole.map((item) => item.permissionCode) } });
+});
+
+const platformRoleInput = z.object({
+  code: z.string().trim().min(2).max(60).regex(/^[a-z][a-z0-9_]*$/),
+  nameBn: z.string().trim().min(2).max(100),
+  nameEn: z.string().trim().min(2).max(100),
+  description: z.string().trim().max(500).nullable().optional(),
+  permissionCodes: z.array(z.string().min(3).max(120)).max(200),
+});
+
+router.post("/roles", async (request, response) => {
+  const input = platformRoleInput.parse(request.body);
+  const permissionCodes = [...new Set(input.permissionCodes)];
+  const permissionCount = await prisma.platformPermission.count({ where: { code: { in: permissionCodes } } });
+  if (permissionCount !== permissionCodes.length) throw new AppError(422, "ERR_INVALID_PLATFORM_PERMISSION", "Validation Error", "One or more platform permissions are invalid.");
+  const role = await prisma.$transaction(async (tx) => {
+    const created = await tx.platformRole.create({
+      data: { code: input.code.toUpperCase(), nameBn: input.nameBn, nameEn: input.nameEn, description: input.description ?? null, isSystem: false, isSuperAdmin: false },
+    });
+    if (permissionCodes.length) await tx.platformRolePermission.createMany({ data: permissionCodes.map((permissionCode) => ({ roleId: created.id, permissionCode })) });
+    await tx.platformAuditLog.create({ data: { platformUserId: response.locals.platformUser.id, action: "platform.role.create", entityType: "platform_role", entityId: created.id, after: { code: created.code, permissionCodes }, ip: request.ip, requestId: String(request.id) } });
+    return created;
+  });
+  response.status(201).json({ role });
+});
+
+router.patch("/roles/:id", async (request, response) => {
+  const id = z.string().uuid().parse(request.params.id);
+  const input = platformRoleInput.omit({ code: true }).parse(request.body);
+  const permissionCodes = [...new Set(input.permissionCodes)];
+  const [target, permissionCount] = await Promise.all([
+    prisma.platformRole.findUnique({ where: { id } }),
+    prisma.platformPermission.count({ where: { code: { in: permissionCodes } } }),
+  ]);
+  if (!target) throw new AppError(404, "ERR_PLATFORM_ROLE_NOT_FOUND", "Not Found", "Platform role not found.");
+  if (target.isSystem || target.isSuperAdmin) throw new AppError(409, "ERR_PLATFORM_ROLE_PROTECTED", "Conflict", "System and Super Admin roles cannot be edited.");
+  if (permissionCount !== permissionCodes.length) throw new AppError(422, "ERR_INVALID_PLATFORM_PERMISSION", "Validation Error", "One or more platform permissions are invalid.");
+  const role = await prisma.$transaction(async (tx) => {
+    const updated = await tx.platformRole.update({ where: { id }, data: { nameBn: input.nameBn, nameEn: input.nameEn, description: input.description ?? null } });
+    await tx.platformRolePermission.deleteMany({ where: { roleId: id } });
+    if (permissionCodes.length) await tx.platformRolePermission.createMany({ data: permissionCodes.map((permissionCode) => ({ roleId: id, permissionCode })) });
+    await tx.platformAuditLog.create({ data: { platformUserId: response.locals.platformUser.id, action: "platform.role.update", entityType: "platform_role", entityId: id, before: { nameBn: target.nameBn, nameEn: target.nameEn, description: target.description }, after: { nameBn: updated.nameBn, nameEn: updated.nameEn, description: updated.description, permissionCodes }, ip: request.ip, requestId: String(request.id) } });
+    return updated;
+  });
+  response.json({ role });
+});
+
+router.delete("/roles/:id", async (request, response) => {
+  const id = z.string().uuid().parse(request.params.id);
+  const role = await prisma.platformRole.findUnique({ where: { id } });
+  if (!role) throw new AppError(404, "ERR_PLATFORM_ROLE_NOT_FOUND", "Not Found", "Platform role not found.");
+  if (role.isSystem || role.isSuperAdmin) throw new AppError(409, "ERR_PLATFORM_ROLE_PROTECTED", "Conflict", "System and Super Admin roles cannot be deactivated.");
+  const [users, pendingInvites] = await Promise.all([
+    prisma.platformUser.count({ where: { roleId: id } }),
+    prisma.platformInvite.count({ where: { roleId: id, status: "PENDING", expiresAt: { gt: new Date() } } }),
+  ]);
+  if (users || pendingInvites) throw new AppError(409, "ERR_PLATFORM_ROLE_IN_USE", "Conflict", "Reassign users and revoke pending invitations before deactivating this role.");
+  await prisma.$transaction([
+    prisma.platformRole.update({ where: { id }, data: { isActive: false } }),
+    prisma.platformAuditLog.create({ data: { platformUserId: response.locals.platformUser.id, action: "platform.role.deactivate", entityType: "platform_role", entityId: id, before: { isActive: true }, after: { isActive: false }, ip: request.ip, requestId: String(request.id) } }),
+  ]);
+  response.status(204).end();
 });
 
 router.get("/users", async (request, response) => {
@@ -412,6 +431,25 @@ router.patch("/users/:id/role", async (request, response) => {
     return user;
   });
   response.json({ user: updated, role: { id: nextRole.id, code: nextRole.code, nameBn: nextRole.nameBn, nameEn: nextRole.nameEn } });
+});
+
+router.patch("/users/:id/status", async (request, response) => {
+  const id = z.string().uuid().parse(request.params.id);
+  const { isActive } = z.object({ isActive: z.boolean() }).parse(request.body);
+  const target = await prisma.platformUser.findUnique({ where: { id }, include: { role: true } });
+  if (!target) throw new AppError(404, "ERR_PLATFORM_USER_NOT_FOUND", "Not Found", "Platform user not found.");
+  if (target.isActive === isActive) return response.json({ user: { id: target.id, isActive } });
+  if (!isActive && target.role.isSuperAdmin) {
+    const activeSuperAdmins = await prisma.platformUser.count({ where: { isActive: true, role: { isSuperAdmin: true } } });
+    if (activeSuperAdmins <= 1) throw new AppError(409, "ERR_LAST_SUPER_ADMIN", "Conflict", "The last active Platform Super Admin cannot be deactivated.");
+  }
+  const user = await prisma.$transaction(async (tx) => {
+    const updated = await tx.platformUser.update({ where: { id }, data: { isActive }, select: { id: true, isActive: true } });
+    if (!isActive) await tx.platformSession.updateMany({ where: { platformUserId: id, revokedAt: null }, data: { revokedAt: new Date() } });
+    await tx.platformAuditLog.create({ data: { platformUserId: response.locals.platformUser.id, action: isActive ? "platform.user.activate" : "platform.user.deactivate", entityType: "platform_user", entityId: id, before: { isActive: target.isActive }, after: { isActive }, ip: request.ip, requestId: String(request.id) } });
+    return updated;
+  });
+  response.json({ user });
 });
 
 export const platformRouter = router;

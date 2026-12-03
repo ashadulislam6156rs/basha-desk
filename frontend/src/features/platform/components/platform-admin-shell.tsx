@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, CreditCard, Home, LayoutDashboard, LogOut, Menu, ScrollText, ShieldCheck, UsersRound, X } from "lucide-react";
+import { Building2, CreditCard, Home, LayoutDashboard, LogOut, Menu, ScrollText, UsersRound, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -13,7 +13,7 @@ const navigation = [
   { label: "Overview", href: "/platform", icon: LayoutDashboard, available: true },
   { label: "Tenants & workspaces", href: "/platform/tenants", icon: Building2, available: true },
   { label: "Subscriptions & billing", href: "/platform/billing", icon: CreditCard, available: false },
-  { label: "Platform team", href: "/platform/team", icon: UsersRound, available: false },
+  { label: "Platform team", href: "/platform/team", icon: UsersRound, available: true },
   { label: "Audit log", href: "/platform/audit", icon: ScrollText, available: false },
 ] as const;
 
@@ -79,7 +79,6 @@ export function PlatformAdminShell({ children }: Readonly<{ children: ReactNode 
         </nav>
 
         <div className="space-y-3 border-t border-border p-4">
-          <div className="flex items-center gap-2 rounded-lg bg-primary/5 p-3 text-xs text-muted-foreground"><ShieldCheck aria-hidden="true" className="size-4 shrink-0 text-primary" /><span>MFA সুরক্ষিত platform session</span></div>
           <Link href="/" className="flex h-9 items-center gap-2 rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"><Home aria-hidden="true" className="size-4" />Public home page</Link>
         </div>
       </aside>

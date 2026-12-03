@@ -545,7 +545,6 @@ model PlatformUser {
   role PlatformRole @relation("PlatformUser_role", fields: [roleId], references: [id], onDelete: Restrict)
   platformPaymentsByRecordedBy PlatformPayment[] @relation("PlatformPayment_recordedBy")
   platformSessionsByPlatformUser PlatformSession[] @relation("PlatformSession_platformUser")
-  platformMfa PlatformMfa? @relation("PlatformMfa_platformUser")
   platformInvitesSent PlatformInvite[] @relation("PlatformInvite_invitedBy")
   supportAccessGrantsByAgent SupportAccessGrant[] @relation("SupportAccessGrant_agent")
   supportAccessGrantsByGrantedBy SupportAccessGrant[] @relation("SupportAccessGrant_grantedBy")
@@ -649,17 +648,6 @@ model PlatformSession {
   platformUser PlatformUser @relation("PlatformSession_platformUser", fields: [platformUserId], references: [id], onDelete: Restrict)
 
   @@map("platform_sessions")
-}
-
-model PlatformMfa {
-  platformUserId String @id @db.Uuid @map("platform_user_id")
-  totpSecretEnc String @map("totp_secret_enc")
-  enabledAt DateTime? @db.Timestamptz(6) @map("enabled_at")
-  recoveryCodesHash String[] @map("recovery_codes_hash")
-
-  platformUser PlatformUser @relation("PlatformMfa_platformUser", fields: [platformUserId], references: [id], onDelete: Restrict)
-
-  @@map("platform_mfa")
 }
 
 // scope এর মান = PlatformPermission.code (অ্যাপ লেয়ারে validate; Prisma তে array-FK নেই)
