@@ -9,7 +9,6 @@ const EnvSchema = z.object({
   DATABASE_URL: z.string().url(),
   CORS_ORIGIN: z.string().default("http://localhost:3000"),
   PLATFORM_INVITE_ORIGIN: z.string().url().default("http://localhost:4000"),
-  PLATFORM_MFA_ENCRYPTION_KEY: z.string().regex(/^[\da-fA-F]{64}$/).optional(),
   // Renter NID: AES-256-GCM (৩২ বাইট = ৬৪ hex)। না থাকলে NID সংরক্ষণ বন্ধ (503), বাকি সব চলে।
   NID_ENCRYPTION_KEY: z.string().regex(/^[\da-fA-F]{64}$/).optional(),
   // বর্তমান key এর নম্বর (ciphertext এ লেখা থাকে)। Key বদলালে নম্বর বাড়ান, পুরনোটা PREVIOUS এ রাখুন।
