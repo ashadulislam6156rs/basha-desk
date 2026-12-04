@@ -10,6 +10,9 @@ import { sendPlatformVerificationEmail } from "../../common/platform-mailer.js";
 import { loginRateLimit } from "../../middleware/rate-limit.js";
 import { platformBillingRouter } from "../platform-billing/platform-billing.routes.js";
 import { platformTenantsRouter } from "../platform-tenants/platform-tenants.routes.js";
+import { platformSupportRouter } from "../platform-support/platform-support.routes.js";
+import { platformOpsRouter } from "../platform-ops/platform-ops.routes.js";
+import { platformOverviewRouter } from "./platform-overview.routes.js";
 
 const router = Router();
 const PLATFORM_COOKIE = "platform_sid";
@@ -234,6 +237,9 @@ router.use(platformAuth, requireSuperAdmin);
 // Tenant registry/provisioning ও platform billing (প্রবাহ ১)
 router.use("/tenants", platformTenantsRouter);
 router.use("/billing", platformBillingRouter);
+router.use("/support", platformSupportRouter);
+router.use("/ops", platformOpsRouter);
+router.use("/overview", platformOverviewRouter);
 
 router.get("/audit-logs", async (request, response) => {
   const query = parseListQuery(request.query, ["createdAt", "action", "entityType"], "createdAt");

@@ -18,7 +18,7 @@ export type PlatformTenant = {
 
 export type PlatformPlan = { id: string; code: string; nameBn: string; nameEn: string; priceMonthly: string | number | null };
 
-export async function listPlatformTenants(params: { search?: string; page?: number; status?: TenantStatus }) {
+export async function listPlatformTenants(params: { search?: string; page?: number; pageSize?: number; status?: TenantStatus }) {
   const response = await apiClient.get<{ data: PlatformTenant[]; meta: { page: number; total: number; totalPages: number } }>("/platform/tenants", { params });
   return response.data;
 }
