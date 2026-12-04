@@ -550,11 +550,31 @@ model PlatformUser {
   platformInvitesSent PlatformInvite[] @relation("PlatformInvite_invitedBy")
   supportAccessGrantsByAgent SupportAccessGrant[] @relation("SupportAccessGrant_agent")
   supportAccessGrantsByGrantedBy SupportAccessGrant[] @relation("SupportAccessGrant_grantedBy")
+  platformJobRunsByRequestedBy PlatformJobRun[] @relation("PlatformJobRun_requestedBy")
   platformAuditLogsByPlatformUser PlatformAuditLog[] @relation("PlatformAuditLog_platformUser")
 
   @@index([deletedAt])
   @@index([roleId])
   @@map("platform_users")
+}
+
+model PlatformJobRun {
+  id String @id @default(uuid(7)) @db.Uuid
+  jobName String @map("job_name")
+  status String @default("RUNNING")
+  trigger String @default("CLI")
+  requestedById String? @db.Uuid @map("requested_by_id")
+  retryOfId String? @db.Uuid @map("retry_of_id")
+  createdAt DateTime @default(now()) @db.Timestamptz(6) @map("created_at")
+  startedAt DateTime @default(now()) @db.Timestamptz(6) @map("started_at")
+  completedAt DateTime? @db.Timestamptz(6) @map("completed_at")
+  result Json?
+  error String?
+  requestedBy PlatformUser? @relation("PlatformJobRun_requestedBy", fields: [requestedById], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
+  @@index([jobName, startedAt])
+  @@map("platform_job_runs")
 }
 
 model PlatformInvite {

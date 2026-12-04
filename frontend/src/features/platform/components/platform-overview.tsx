@@ -1,75 +1,65 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Building2, CircleAlert, Clock3, Plus, UsersRound } from "lucide-react";
+import { Activity, ArrowRight, BadgeAlert, Building2, CalendarClock, CircleAlert, Clock3, CreditCard, Plus, UsersRound } from "lucide-react";
 import Link from "next/link";
+import { formatDateTime, formatNumber } from "@/lib/format";
+import { Money } from "@/components/common/money";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { listPlatformTenants } from "../api/platform-tenants.api";
+import { getPlatformOverview } from "../api/platform-overview.api";
 
-function MetricCard({ title, value, caption, icon: Icon }: { title: string; value: string; caption: string; icon: typeof Building2 }) {
-  return (
-    <Card className="gap-0">
-      <CardContent className="flex items-start justify-between gap-4 p-5">
-        <div className="min-w-0"><p className="text-sm text-muted-foreground">{title}</p><p className="mt-2 text-3xl font-semibold tracking-tight">{value}</p><p className="mt-1 text-xs text-muted-foreground">{caption}</p></div>
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary"><Icon aria-hidden="true" className="size-5" /></span>
-      </CardContent>
-    </Card>
-  );
+const queryKey = ["platform", "overview"];
+const statusLabel: Record<string, string> = { READY: "সক্রিয়", PROVISIONING: "তৈরি হচ্ছে", PROVISION_FAILED: "তৈরি ব্যর্থ", SUSPENDED: "স্থগিত", CANCELLED: "বাতিল", ARCHIVED: "আর্কাইভ", TRIALING: "ট্রায়াল", ACTIVE: "চালু", PAST_DUE: "পেমেন্ট বাকি", CANCELLED_SUBSCRIPTION: "বাতিল" };
+const jobLabel: Record<string, string> = { "subscription-lifecycle": "Subscription lifecycle", "generate-monthly-invoices": "Monthly invoices", "mark-overdue": "Mark overdue", "rotate-nid-keys": "NID key rotation" };
+
+function MetricCard({ title, value, caption, icon: Icon, tone }: { title: string; value: string; caption: string; icon: typeof Building2; tone?: "danger" | "warning" }) {
+  return <Card className="gap-0"><CardContent className="flex items-start justify-between gap-4 p-5"><div className="min-w-0"><p className="text-sm text-muted-foreground">{title}</p><p className="mt-2 text-3xl font-semibold tracking-tight">{value}</p><p className="mt-1 text-xs text-muted-foreground">{caption}</p></div><span className={`grid size-10 shrink-0 place-items-center rounded-xl ${tone === "danger" ? "bg-status-danger-bg text-status-danger-fg" : tone === "warning" ? "bg-status-warning-bg text-status-warning-fg" : "bg-primary/10 text-primary"}`}><Icon aria-hidden="true" className="size-5" /></span></CardContent></Card>;
 }
 
 export function PlatformOverview() {
-  const all = useQuery({ queryKey: ["platform", "tenants", "overview", "all"], queryFn: () => listPlatformTenants({ page: 1 }) });
-  const ready = useQuery({ queryKey: ["platform", "tenants", "overview", "ready"], queryFn: () => listPlatformTenants({ page: 1, status: "READY" }) });
-  const suspended = useQuery({ queryKey: ["platform", "tenants", "overview", "suspended"], queryFn: () => listPlatformTenants({ page: 1, status: "SUSPENDED" }) });
-  const provisioning = useQuery({ queryKey: ["platform", "tenants", "overview", "provisioning"], queryFn: () => listPlatformTenants({ page: 1, status: "PROVISIONING" }) });
-  const metricsLoading = all.isLoading || ready.isLoading || suspended.isLoading || provisioning.isLoading;
-  const hasMetricsError = all.isError || ready.isError || suspended.isError || provisioning.isError;
+  const query = useQuery({ queryKey, queryFn: getPlatformOverview, refetchInterval: 300_000 });
+  const data = query.data;
+  const metricsLoading = query.isLoading;
+  const total = (key: string) => data?.tenants.byStatus[key] ?? 0;
+  return <div className="space-y-7">
+    <section className="flex flex-col justify-between gap-5 rounded-2xl bg-primary p-6 text-primary-foreground sm:flex-row sm:items-center sm:p-8"><div><p className="text-xs font-semibold tracking-[0.15em] text-primary-foreground/70">PLATFORM CONTROL CENTER</p><h1 className="mt-2 font-brand text-3xl">Platform overview</h1><p className="mt-2 max-w-2xl text-sm text-primary-foreground/80">Workspace health, subscription revenue, onboarding ও operations-এর সাম্প্রতিক রিপোর্ট।</p></div><Link href="/platform/tenants" className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-background px-4 text-sm font-semibold text-foreground transition-colors hover:bg-background/90"><Plus aria-hidden="true" className="size-4" /> Workspace তৈরি করুন</Link></section>
 
-  return (
-    <div className="space-y-7">
-      <section className="flex flex-col justify-between gap-5 rounded-2xl bg-primary p-6 text-primary-foreground sm:flex-row sm:items-center sm:p-8">
-        <div><p className="text-xs font-semibold tracking-[0.15em] text-primary-foreground/70">PLATFORM CONTROL CENTER</p><h1 className="mt-2 font-brand text-3xl">Platform overview</h1><p className="mt-2 max-w-2xl text-sm text-primary-foreground/80">Workspace health, client onboarding এবং platform operations এক জায়গা থেকে দেখুন।</p></div>
-        <Link href="/platform/tenants" className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg bg-background px-4 text-sm font-semibold text-foreground transition-colors hover:bg-background/90"><Plus aria-hidden="true" className="size-4" /> Workspace তৈরি করুন</Link>
-      </section>
+    {query.isError ? <Card><CardContent className="flex flex-wrap items-center justify-between gap-3 p-5"><p role="alert" className="text-sm text-destructive">Platform report আনা যায়নি। আবার চেষ্টা করুন।</p><Button variant="outline" onClick={() => { void query.refetch(); }}>Retry</Button></CardContent></Card> : null}
 
-      <section aria-label="Workspace summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard title="মোট workspace" value={metricsLoading ? "—" : String(all.data?.meta.total ?? "—")} caption="সব client account" icon={Building2} />
-        <MetricCard title="সক্রিয় workspace" value={metricsLoading ? "—" : String(ready.data?.meta.total ?? "—")} caption="READY status" icon={UsersRound} />
-        <MetricCard title="তৈরি হচ্ছে" value={metricsLoading ? "—" : String(provisioning.data?.meta.total ?? "—")} caption="Provisioning in progress" icon={Clock3} />
-        <MetricCard title="স্থগিত" value={metricsLoading ? "—" : String(suspended.data?.meta.total ?? "—")} caption="SUSPENDED status" icon={CircleAlert} />
-      </section>
+    <section aria-label="Workspace summary" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <MetricCard title="মোট workspace" value={metricsLoading ? "—" : formatNumber(data?.tenants.total)} caption={`${formatNumber(total("READY"))} টি READY`} icon={Building2} />
+      <MetricCard title="গত ৩০ দিনে নতুন" value={metricsLoading ? "—" : formatNumber(data?.tenants.newLast30Days)} caption="নতুন client onboarding" icon={UsersRound} />
+      <MetricCard title="Provisioning ব্যর্থ" value={metricsLoading ? "—" : formatNumber(data?.tenants.provisioningFailed)} caption="সংশোধন প্রয়োজন" icon={CircleAlert} tone={data?.tenants.provisioningFailed ? "danger" : undefined} />
+      <MetricCard title="৩০ দিনে মেয়াদ শেষ" value={metricsLoading ? "—" : formatNumber(data?.subscriptions.expiringNext30Days)} caption="চালু / trial subscription" icon={CalendarClock} tone={data?.subscriptions.expiringNext30Days ? "warning" : undefined} />
+    </section>
 
-      {hasMetricsError ? <p role="alert" className="text-sm text-destructive">Workspace summary আনা যায়নি। Tenant management-এ গিয়ে আবার চেষ্টা করুন।</p> : null}
+    <section aria-label="Billing and operations" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <Card><CardContent className="p-5"><div className="flex items-center justify-between"><p className="text-sm text-muted-foreground">মাসিক recurring revenue</p><CreditCard className="size-5 text-primary" /></div><div className="mt-2 space-y-1">{metricsLoading ? <p className="text-2xl">—</p> : data?.subscriptions.monthlyRecurringRevenue.length ? data.subscriptions.monthlyRecurringRevenue.map((entry) => <p key={entry.currency} className="text-2xl font-semibold"><Money value={entry.amount} locale="en" /> <span className="text-sm font-normal text-muted-foreground">{entry.currency}</span></p>) : <p className="text-2xl font-semibold">—</p>}</div><p className="mt-1 text-xs text-muted-foreground">ACTIVE paid subscription-এর plan মূল্য</p></CardContent></Card>
+      <Card><CardContent className="p-5"><div className="flex items-center justify-between"><p className="text-sm text-muted-foreground">Overdue platform invoices</p><BadgeAlert className="size-5 text-status-danger-fg" /></div><p className="mt-2 text-2xl font-semibold">{metricsLoading ? "—" : formatNumber(data?.billing.overdue.count)}</p><p className="mt-1 text-xs text-muted-foreground"><Money value={data?.billing.overdue.amount} locale="en" /> বকেয়া</p></CardContent></Card>
+      <Card><CardContent className="p-5"><div className="flex items-center justify-between"><p className="text-sm text-muted-foreground">গত ৩০ দিনে আদায়</p><CreditCard className="size-5 text-primary" /></div><p className="mt-2 text-2xl font-semibold">{metricsLoading ? "—" : <Money value={data?.billing.collectedLast30Days} locale="en" />}</p><p className="mt-1 text-xs text-muted-foreground">PAID subscription invoice</p></CardContent></Card>
+      <Card><CardContent className="p-5"><div className="flex items-center justify-between"><p className="text-sm text-muted-foreground">Job health</p><Activity className="size-5 text-primary" /></div><p className="mt-2 text-2xl font-semibold">{metricsLoading ? "—" : formatNumber(data?.operations.runningJobs)} <span className="text-sm font-normal text-muted-foreground">চলছে</span></p><p className={`mt-1 text-xs ${data?.operations.failedJobsLast7Days ? "text-status-danger-fg" : "text-muted-foreground"}`}>{formatNumber(data?.operations.failedJobsLast7Days)} failed in last 7 days</p></CardContent></Card>
+    </section>
 
-      <section className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(18rem,0.8fr)]">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between gap-4 border-b">
-            <div><CardTitle>সাম্প্রতিক workspace</CardTitle><CardDescription className="mt-1">সর্বশেষ তৈরি client workspace</CardDescription></div>
-            <Link href="/platform/tenants" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">সব দেখুন <ArrowRight aria-hidden="true" className="size-4" /></Link>
-          </CardHeader>
-          <CardContent className="p-0">
-            {all.isLoading ? <p className="p-6 text-sm text-muted-foreground">তথ্য আসছে…</p> : null}
-            {all.isError ? <p role="alert" className="p-6 text-sm text-destructive">Workspace তালিকা আনা যায়নি।</p> : null}
-            {all.data?.data.length === 0 ? <p className="p-6 text-sm text-muted-foreground">এখনো কোনো workspace তৈরি হয়নি।</p> : null}
-            {all.data?.data.slice(0, 6).map((tenant) => (
-              <Link key={tenant.id} href="/platform/tenants" className="flex items-center justify-between gap-4 border-b px-5 py-4 last:border-b-0 hover:bg-muted/40">
-                <div className="flex min-w-0 items-center gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-primary"><Building2 aria-hidden="true" className="size-4" /></span><span className="min-w-0"><span className="block truncate text-sm font-medium">{tenant.name}</span><span className="block truncate text-xs text-muted-foreground">{tenant.slug}.bashadesk.com</span></span></div>
-                <span className="shrink-0 text-right"><span className="block text-xs font-medium">{tenant.subscription?.plan.code ?? "No plan"}</span><span className="mt-1 block text-xs text-muted-foreground">{tenant.status}</span></span>
-              </Link>
-            ))}
-          </CardContent>
-        </Card>
+    <section aria-label="Tenant resource usage" className="space-y-3">
+      <div><h2 className="text-lg font-semibold">Tenant product usage</h2><p className="text-sm text-muted-foreground">READY ও SUSPENDED workspace-এর বর্তমান resource count{data?.usage.failedTenantCounts ? ` · ${formatNumber(data.usage.failedTenantCounts)} workspace-এর usage পড়া যায়নি` : ""}</p></div>
+      <div className="grid gap-4 sm:grid-cols-3">
+        <MetricCard title="Properties" value={metricsLoading ? "—" : formatNumber(data?.usage.properties)} caption={`${formatNumber(data?.usage.tenantsCounted)} workspace গণনা করা হয়েছে`} icon={Building2} />
+        <MetricCard title="Spaces" value={metricsLoading ? "—" : formatNumber(data?.usage.spaces)} caption="সক্রিয় property-এর ইউনিট" icon={Building2} />
+        <MetricCard title="Staff users" value={metricsLoading ? "—" : formatNumber(data?.usage.staffUsers)} caption={data?.usage.failedTenantCounts ? `${formatNumber(data.usage.failedTenantCounts)} workspace-এর usage পড়া যায়নি` : "সক্রিয় tenant membership"} icon={UsersRound} tone={data?.usage.failedTenantCounts ? "warning" : undefined} />
+      </div>
+    </section>
 
-        <Card>
-          <CardHeader><CardTitle>Quick actions</CardTitle><CardDescription>প্রচলিত platform কাজ দ্রুত করুন</CardDescription></CardHeader>
-          <CardContent className="grid gap-2">
-            <Link href="/platform/tenants" className="flex items-center justify-between gap-3 rounded-lg border border-border p-3 text-sm font-medium hover:bg-muted/50"><span className="flex items-center gap-3"><span className="grid size-8 place-items-center rounded-md bg-primary/10 text-primary"><Plus className="size-4" /></span>নতুন workspace তৈরি</span><ArrowRight aria-hidden="true" className="size-4 text-muted-foreground" /></Link>
-            <Link href="/platform/tenants" className="flex items-center justify-between gap-3 rounded-lg border border-border p-3 text-sm font-medium hover:bg-muted/50"><span className="flex items-center gap-3"><span className="grid size-8 place-items-center rounded-md bg-primary/10 text-primary"><UsersRound className="size-4" /></span>Owner setup link তৈরি</span><ArrowRight aria-hidden="true" className="size-4 text-muted-foreground" /></Link>
-            <div className="mt-2 rounded-lg bg-muted/50 p-3 text-xs leading-relaxed text-muted-foreground">Owner setup link তৈরি করতে Tenant management-এ workspace খুলে Owner status দেখুন।</div>
-          </CardContent>
-        </Card>
-      </section>
-    </div>
-  );
+    <section className="grid gap-5 xl:grid-cols-2">
+      <Card><CardHeader className="flex flex-row items-center justify-between gap-4 border-b"><div><CardTitle>Plan adoption</CardTitle><CardDescription className="mt-1">চালু, trial ও past-due subscription অনুযায়ী workspace</CardDescription></div><Link href="/platform/billing" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">Billing <ArrowRight className="size-4" /></Link></CardHeader><CardContent className="space-y-4 pt-5">{metricsLoading ? <p className="text-sm text-muted-foreground">তথ্য আসছে…</p> : data?.planAdoption.length ? data.planAdoption.map((plan) => { const max = Math.max(...data.planAdoption.map((item) => item.subscriptions), 1); return <div key={plan.id} className="space-y-1.5"><div className="flex items-center justify-between gap-3 text-sm"><span className="font-medium">{plan.nameEn} <span className="font-mono text-xs text-muted-foreground">{plan.code}</span></span><span className="tabular-nums text-muted-foreground">{formatNumber(plan.subscriptions)} subscription</span></div><div className="h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary transition-all" style={{ width: `${Math.max(4, plan.subscriptions / max * 100)}%` }} /></div></div>; }) : <p className="text-sm text-muted-foreground">এখনো subscription নেই।</p>}</CardContent></Card>
+
+      <Card><CardHeader className="flex flex-row items-center justify-between gap-4 border-b"><div><CardTitle>Recent workspaces</CardTitle><CardDescription className="mt-1">সর্বশেষ onboard হওয়া workspace</CardDescription></div><Link href="/platform/tenants" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">সব দেখুন <ArrowRight className="size-4" /></Link></CardHeader><CardContent className="p-0">{metricsLoading ? <p className="p-6 text-sm text-muted-foreground">তথ্য আসছে…</p> : data?.recentTenants.length ? data.recentTenants.map((tenant) => <Link key={tenant.id} href="/platform/tenants" className="flex items-center justify-between gap-4 border-b px-5 py-3.5 last:border-b-0 hover:bg-muted/40"><span className="flex min-w-0 items-center gap-3"><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-primary"><Building2 className="size-4" /></span><span className="min-w-0"><span className="block truncate text-sm font-medium">{tenant.name}</span><span className="block truncate text-xs text-muted-foreground">{tenant.slug}.bashadesk.com · {formatDateTime(tenant.createdAt, "en")}</span></span></span><span className="shrink-0 text-right"><span className="block text-xs font-medium">{tenant.plan?.code ?? "No plan"}</span><span className="mt-1 block text-xs text-muted-foreground">{statusLabel[tenant.status] ?? tenant.status}</span></span></Link>) : <p className="p-6 text-sm text-muted-foreground">এখনো কোনো workspace নেই।</p>}</CardContent></Card>
+    </section>
+
+    <section className="grid gap-5 xl:grid-cols-[minmax(0,1.5fr)_minmax(18rem,0.8fr)]">
+      <Card><CardHeader className="flex flex-row items-center justify-between gap-4 border-b"><div><CardTitle>Recent operations</CardTitle><CardDescription className="mt-1">সর্বশেষ background job run ও status</CardDescription></div><Link href="/platform/ops" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">Ops console <ArrowRight className="size-4" /></Link></CardHeader><CardContent className="p-0">{metricsLoading ? <p className="p-6 text-sm text-muted-foreground">তথ্য আসছে…</p> : data?.recentJobRuns.length ? data.recentJobRuns.map((run) => <div key={run.id} className="flex items-center justify-between gap-3 border-b px-5 py-3 last:border-b-0"><span className="min-w-0"><span className="block truncate text-sm font-medium">{jobLabel[run.jobName] ?? run.jobName}</span><span className="block text-xs text-muted-foreground">{formatDateTime(run.startedAt, "en")} · {run.requestedBy?.name ?? run.trigger}</span></span><Badge variant={run.status === "FAILED" ? "destructive" : run.status === "SUCCEEDED" ? "secondary" : "outline"}>{run.status}</Badge></div>) : <p className="p-6 text-sm text-muted-foreground">এখনো job run history নেই।</p>}</CardContent></Card>
+      <Card><CardHeader><CardTitle>Quick actions</CardTitle><CardDescription>প্রচলিত platform কাজ দ্রুত করুন</CardDescription></CardHeader><CardContent className="grid gap-2"><Link href="/platform/tenants" className="flex items-center justify-between gap-3 rounded-lg border border-border p-3 text-sm font-medium hover:bg-muted/50"><span className="flex items-center gap-3"><span className="grid size-8 place-items-center rounded-md bg-primary/10 text-primary"><Plus className="size-4" /></span>নতুন workspace তৈরি</span><ArrowRight className="size-4 text-muted-foreground" /></Link><Link href="/platform/ops" className="flex items-center justify-between gap-3 rounded-lg border border-border p-3 text-sm font-medium hover:bg-muted/50"><span className="flex items-center gap-3"><span className="grid size-8 place-items-center rounded-md bg-primary/10 text-primary"><Clock3 className="size-4" /></span>Job run ও retry</span><ArrowRight className="size-4 text-muted-foreground" /></Link><div className="mt-2 rounded-lg bg-muted/50 p-3 text-xs leading-relaxed text-muted-foreground">Report স্বয়ংক্রিয়ভাবে প্রতি ৫ মিনিটে refresh হয়। সর্বশেষ update: {data ? formatDateTime(data.generatedAt, "en") : "—"}</div></CardContent></Card>
+    </section>
+  </div>;
 }

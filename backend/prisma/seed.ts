@@ -403,7 +403,9 @@ async function seedPlans() {
     const plan = await prisma.plan.upsert({
       where: { code: p.code },
       create: { code: p.code, nameBn: p.nameBn, nameEn: p.nameEn, priceMonthly: p.priceMonthly },
-      update: { nameBn: p.nameBn, nameEn: p.nameEn, priceMonthly: p.priceMonthly, isActive: true },
+      // Plan pricing and entitlements are admin-managed after initial creation.
+      // Re-running seed must not silently overwrite platform changes.
+      update: {},
     });
     for (const [key, v] of Object.entries(p.entitlements)) {
       const data = {
@@ -414,7 +416,7 @@ async function seedPlans() {
       await prisma.planEntitlement.upsert({
         where: { planId_key: { planId: plan.id, key } },
         create: { planId: plan.id, key, ...data },
-        update: data,
+        update: {},
       });
     }
   }

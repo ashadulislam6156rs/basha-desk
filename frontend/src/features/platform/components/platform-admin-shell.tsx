@@ -1,6 +1,6 @@
 "use client";
 
-import { Building2, CreditCard, Home, LayoutDashboard, LogOut, Menu, ScrollText, UsersRound, X } from "lucide-react";
+import { Building2, CreditCard, Home, LayoutDashboard, LifeBuoy, LogOut, Menu, ScrollText, Settings2, UsersRound, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -12,7 +12,9 @@ import { usePlatformAuth } from "../hooks/use-platform-auth";
 const navigation = [
   { label: "Overview", href: "/platform", icon: LayoutDashboard, available: true },
   { label: "Tenants & workspaces", href: "/platform/tenants", icon: Building2, available: true },
-  { label: "Subscriptions & billing", href: "/platform/billing", icon: CreditCard, available: false },
+  { label: "Subscriptions & billing", href: "/platform/billing", icon: CreditCard, available: true },
+  { label: "Support access", href: "/platform/support", icon: LifeBuoy, available: true },
+  { label: "Operations", href: "/platform/ops", icon: Settings2, available: true },
   { label: "Platform team", href: "/platform/team", icon: UsersRound, available: true },
   { label: "Audit log", href: "/platform/audit", icon: ScrollText, available: true },
 ] as const;
