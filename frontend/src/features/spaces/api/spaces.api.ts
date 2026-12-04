@@ -17,6 +17,7 @@ export const SPACE_TYPE_LABEL: Record<SpaceType, string> = {
   SEAT: "সিট",
   OTHER: "অন্যান্য",
 };
+export const spaceLabel = (space: Pick<Space, "type" | "spaceTypeTemplate">) => space.spaceTypeTemplate?.nameBn || SPACE_TYPE_LABEL[space.type];
 
 /** backend এর SPACE_TRANSITIONS এর manual অংশ: কোন status থেকে কোন বোতাম দেখাবে */
 export const SPACE_ACTIONS: Record<SpaceAction, { from: SpaceStatus[]; label: string; confirm: string }> = {
@@ -31,6 +32,7 @@ export type Space = {
   propertyId: string;
   buildingId: string | null;
   floorId: string | null;
+  spaceTypeTemplateId: string | null;
   code: string;
   type: SpaceType;
   status: SpaceStatus;
@@ -45,11 +47,33 @@ export type Space = {
   property: { name: string; isArchived: boolean };
   building: { name: string } | null;
   floor: { level: number; label: string | null } | null;
+  spaceTypeTemplate?: { id: string; code: string; nameBn: string; nameEn: string } | null;
 };
+
+export type SpaceTypeTemplate = { id: string; code: string; type: SpaceType; nameBn: string; nameEn: string; defaultRent: Money; defaultServiceCharge: Money; isSystem: boolean; isActive: boolean };
+
+export async function listSpaceTypeTemplates() {
+  const response = await apiClient.get<DataEnvelope<SpaceTypeTemplate[]>>("/space-types");
+  return response.data.data;
+}
+export async function createSpaceTypeTemplate(input: Pick<SpaceTypeTemplate, "code" | "type" | "nameBn" | "nameEn"> & { defaultRent?: number; defaultServiceCharge?: number }) {
+  const response = await apiClient.post<DataEnvelope<SpaceTypeTemplate>>("/space-types", input);
+  return response.data.data;
+}
+export async function updateSpaceTypeTemplate(id: string, input: Partial<Pick<SpaceTypeTemplate, "nameBn" | "nameEn" | "isActive">> & { defaultRent?: number; defaultServiceCharge?: number }) {
+  const response = await apiClient.patch<DataEnvelope<SpaceTypeTemplate>>(`/space-types/${id}`, input);
+  return response.data.data;
+}
+
+export async function bulkCreateSpaces(input: { propertyId: string; buildingId: string; entries: Array<{ spaceTypeTemplateId: string; floorId: string | null; codePrefix: string; count: number; startNumber: number; padding: number; areaSqft?: number | null; defaultRent?: number; defaultServiceCharge?: number }> }) {
+  const response = await apiClient.post<DataEnvelope<{ created: number; spaces: Space[] }>>("/spaces/bulk", input);
+  return response.data.data;
+}
 
 export type SpaceInput = {
   code: string;
   type: SpaceType;
+  spaceTypeTemplateId: string | null;
   buildingId: string | null;
   floorId: string | null;
   areaSqft: number | null;

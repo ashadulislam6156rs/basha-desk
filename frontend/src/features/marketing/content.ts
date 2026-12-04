@@ -44,6 +44,7 @@ export const NAV = [
   { label: "কীভাবে কাজ করে", href: "/#how-it-works" },
   { label: "মূল্য", href: "/pricing" },
   { label: "আমাদের সম্পর্কে", href: "/about" },
+  { label: "ব্লগ", href: "/blog" },
   { label: "যোগাযোগ", href: "/contact" },
 ];
 

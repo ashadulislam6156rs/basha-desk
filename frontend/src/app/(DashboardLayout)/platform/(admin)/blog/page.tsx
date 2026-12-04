@@ -1,0 +1,7 @@
+import { PlatformBlogPanel } from "@/features/platform/components/platform-blog-panel";
+
+export const metadata = { title: "Blog | Platform Admin | Basha Desk" };
+
+export default function PlatformBlogPage() {
+  return <div className="space-y-6"><div><p className="text-sm font-semibold text-primary">CONTENT MANAGEMENT</p><h1 className="mt-1 font-brand text-3xl">Blog</h1><p className="mt-2 max-w-2xl text-sm text-muted-foreground">Public blog post লিখুন, draft হিসেবে রাখুন, এবং publish/unpublish করুন।</p></div><PlatformBlogPanel /></div>;
+}

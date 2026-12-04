@@ -7,7 +7,8 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { CONTACT, PLANS } from "../content";
+import { PLANS } from "../content";
+import { useMarketingSettings } from "./marketing-settings-provider";
 
 const TOPICS = {
   trial: "ফ্রি ট্রায়াল শুরু করতে চাই",
@@ -36,7 +37,9 @@ type Values = z.infer<typeof schema>;
  *   সব তথ্যসহ মেইল খোলে (মিথ্যা "পাঠানো হয়েছে" দেখানো হয় না)। Endpoint হলে onSubmit এ POST করুন।
  */
 export function ContactForm() {
+  const settings = useMarketingSettings();
   const [opened, setOpened] = useState(false);
+  const [emailUnavailable, setEmailUnavailable] = useState(false);
   const form = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: { name: "", phone: "", email: "", topic: "trial", plan: "PRO", units: "", message: "" },
@@ -65,7 +68,9 @@ export function ContactForm() {
     ]
       .filter(Boolean)
       .join("\n");
-    window.location.assign(`mailto:${CONTACT.email}?subject=${encodeURIComponent(`Basha Desk: ${TOPICS[v.topic]}`)}&body=${encodeURIComponent(body)}`);
+    if (!settings.contactEmail) { setEmailUnavailable(true); return; }
+    setEmailUnavailable(false);
+    window.location.assign(`mailto:${settings.contactEmail}?subject=${encodeURIComponent(`${settings.siteName}: ${TOPICS[v.topic]}`)}&body=${encodeURIComponent(body)}`);
     setOpened(true);
   }
 
@@ -143,9 +148,10 @@ export function ContactForm() {
       {opened && (
         <p role="status" className="flex items-start gap-2 rounded-xl bg-status-success-bg px-4 py-3 text-sm text-status-success-fg">
           <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          আপনার ইমেইল অ্যাপে মেইল তৈরি হয়েছে, সেখান থেকে পাঠিয়ে দিন। না খুললে সরাসরি {CONTACT.email} এ লিখুন বা {CONTACT.phone} এ কল করুন।
+          আপনার ইমেইল অ্যাপে মেইল তৈরি হয়েছে, সেখান থেকে পাঠিয়ে দিন। না খুললে {settings.contactEmail ? <>সরাসরি {settings.contactEmail} এ লিখুন</> : null}{settings.contactEmail && settings.contactPhone ? " বা " : ""}{settings.contactPhone ? <> {settings.contactPhone} এ কল করুন</> : null}।
         </p>
       )}
+      {emailUnavailable && <p role="alert" className="text-sm text-status-warning-fg">Contact email সেট করা নেই। অনুগ্রহ করে সরাসরি {settings.contactPhone || "আমাদের support channel"} দিয়ে যোগাযোগ করুন।</p>}
     </form>
   );
 }

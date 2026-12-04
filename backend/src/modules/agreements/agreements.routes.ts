@@ -70,6 +70,15 @@ agreementsRouter.get(
   ),
 );
 agreementsRouter.post(
+  "/book",
+  ...can("agreement.create", true),
+  ...can("agreement.approve"),
+  tenantHandler(async (req, tx, actor) => {
+    const draft = await createAgreement(tx, actor, agreementCreateSchema.parse(req.body));
+    return activateAgreement(tx, actor, draft.id, { version: draft.version }, false);
+  }, { status: 201 }),
+);
+agreementsRouter.post(
   "/",
   ...can("agreement.create", true),
   tenantHandler((req, tx, actor) => createAgreement(tx, actor, agreementCreateSchema.parse(req.body)), { status: 201 }),

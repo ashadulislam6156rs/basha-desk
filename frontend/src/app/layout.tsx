@@ -1,15 +1,17 @@
 import type { Metadata } from "next";
 import { AppProviders } from "@/providers/app-providers";
+import { fetchPublicWebsiteSettingsServer } from "@/features/marketing/api/website-content.api";
 import "sweetalert2/dist/sweetalert2.min.css";
 import "./globals.css";
 
-export const metadata: Metadata = {
-  title: "Basha Desk | Property & Rental Management",
-  description: "Basha Desk property and rental management software.",
-  icons: {
-    icon: "/assets/logos/basha-desk-favicon.png",
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const settings = await fetchPublicWebsiteSettingsServer();
+  return {
+    title: settings.metaTitle || settings.siteName,
+    description: settings.metaDescription || settings.tagline || "Basha Desk property and rental management software.",
+    icons: { icon: settings.faviconUrl || "/assets/logos/basha-desk-favicon.png" },
+  };
+}
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
