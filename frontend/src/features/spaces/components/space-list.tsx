@@ -16,7 +16,7 @@ import { useWorkspace } from "@/features/workspace/use-workspace";
 import { useListParams } from "@/hooks/use-list-params";
 import { queryKeys } from "@/lib/query/query-keys";
 import { cn } from "@/lib/utils";
-import { SPACE_TYPES, SPACE_TYPE_LABEL, floorName, listSpaces, type Space } from "../api/spaces.api";
+import { SPACE_TYPES, SPACE_TYPE_LABEL, floorName, listSpaces, spaceLabel, type Space } from "../api/spaces.api";
 import { SpaceFormDialog } from "./space-form-dialog";
 import { SpaceSheet } from "./space-sheet";
 
@@ -46,7 +46,7 @@ export function SpaceList() {
 
   const columns: Column<Space>[] = [
     { key: "code", header: "কোড", sortKey: "code", cell: (s) => <span className="font-medium">{s.code}</span>, hideOnMobile: true },
-    { key: "type", header: "ধরন", sortKey: "type", cell: (s) => SPACE_TYPE_LABEL[s.type] },
+    { key: "type", header: "ধরন", sortKey: "type", cell: (s) => spaceLabel(s) },
     ...(multiProperty ? [{ key: "property", header: "সম্পত্তি", cell: (s: Space) => <span className="truncate">{s.property.name}</span>, hideOnMobile: true }] : []),
     {
       key: "place",
@@ -62,12 +62,12 @@ export function SpaceList() {
   return (
     <>
       <PageHeader
-        title="ইউনিট"
+        title="জায়গা (Spaces)"
         description="ফ্ল্যাট, দোকান, পার্কিং: সব জায়গার অবস্থা এক তালিকায়"
         actions={
           can("space.create") && (
             <Button onClick={() => setCreating(true)} disabled={properties.data?.meta.total === 0}>
-              <Plus aria-hidden="true" /> নতুন ইউনিট
+              <Plus aria-hidden="true" /> নতুন জায়গা
             </Button>
           )
         }
@@ -121,7 +121,7 @@ export function SpaceList() {
             ))}
           </NativeSelect>
           <NativeSelect aria-label="আর্কাইভ" className="w-auto" value={(list.params.archived as string) ?? ""} onChange={(e) => list.update({ archived: e.target.value })}>
-            <option value="">চালু ইউনিট</option>
+            <option value="">চালু জায়গা</option>
             <option value="archived">আর্কাইভ করা</option>
             <option value="all">সব</option>
           </NativeSelect>
@@ -149,12 +149,12 @@ export function SpaceList() {
         )}
         empty={
           filtered ? (
-            <EmptyState title="এই ফিল্টারে কোনো ইউনিট নেই" description="ফিল্টার বা খোঁজার লেখা বদলে দেখুন।" />
+            <EmptyState title="এই ফিল্টারে কোনো জায়গা নেই" description="ফিল্টার বা খোঁজার লেখা বদলে দেখুন।" />
           ) : (
             <EmptyState
               icon={DoorOpen}
-              title="এখনো কোনো ইউনিট নেই"
-              description={properties.data?.meta.total === 0 ? "আগে একটা সম্পত্তি যোগ করুন, তারপর তার ইউনিট।" : "প্রথম ইউনিট যোগ করুন।"}
+              title="এখনো কোনো জায়গা নেই"
+              description={properties.data?.meta.total === 0 ? "আগে একটা সম্পত্তি যোগ করুন, তারপর তার জায়গা যোগ করুন।" : "প্রথম জায়গা যোগ করুন।"}
             />
           )
         }

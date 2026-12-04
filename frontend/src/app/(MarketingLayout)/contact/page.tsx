@@ -3,21 +3,22 @@ import Image from "next/image";
 import { PageHero } from "@/features/marketing/components/blocks";
 import { ContactForm } from "@/features/marketing/components/contact-form";
 import { Reveal } from "@/features/marketing/components/reveal";
-import { CONTACT, IMG, unsplash } from "@/features/marketing/content";
+import { fetchPublicWebsiteSettingsServer } from "@/features/marketing/api/website-content.api";
+import { IMG, unsplash } from "@/features/marketing/content";
 
 export const metadata = {
   title: "যোগাযোগ",
   description: "ফ্রি ট্রায়াল, লাইভ ডেমো বা যেকোনো প্রশ্নে Basha Desk এর সাথে যোগাযোগ করুন।",
 };
 
-const CHANNELS = [
-  { icon: Phone, label: "ফোন", value: CONTACT.phone },
-  { icon: Mail, label: "ইমেইল", value: CONTACT.email },
-  { icon: MapPin, label: "ঠিকানা", value: CONTACT.address },
-  { icon: Clock, label: "সময়", value: CONTACT.hours },
-];
-
-export default function ContactPage() {
+export default async function ContactPage() {
+  const settings = await fetchPublicWebsiteSettingsServer();
+  const channels = [
+    settings.contactPhone ? { icon: Phone, label: "ফোন", value: settings.contactPhone } : null,
+    settings.contactEmail ? { icon: Mail, label: "ইমেইল", value: settings.contactEmail } : null,
+    settings.contactAddress ? { icon: MapPin, label: "ঠিকানা", value: settings.contactAddress } : null,
+    settings.contactHours ? { icon: Clock, label: "সময়", value: settings.contactHours } : null,
+  ].filter((channel) => channel !== null);
   return (
     <>
       <PageHero eyebrow="যোগাযোগ" title="চলুন কথা বলি" description="ফ্রি ট্রায়াল শুরু করতে, লাইভ ডেমো দেখতে বা যেকোনো প্রশ্নে লিখুন। আমরা এক কর্মদিবসের মধ্যে যোগাযোগ করবো।" />
@@ -30,7 +31,7 @@ export default function ContactPage() {
               <div className="relative">
                 <h2 className="font-brand text-2xl font-bold">সরাসরি যোগাযোগ</h2>
                 <ul className="mt-6 space-y-5">
-                  {CHANNELS.map(({ icon: Icon, label, value }) => (
+                  {channels.map(({ icon: Icon, label, value }) => (
                     <li key={label} className="flex items-start gap-4">
                       <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/10 ring-1 ring-white/20">
                         <Icon aria-hidden="true" className="size-5 text-[#f2bb6b]" />

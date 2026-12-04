@@ -16,7 +16,7 @@ import { formatDateTime, formatNumber } from "@/lib/format";
 import { queryKeys } from "@/lib/query/query-keys";
 import {
   SPACE_ACTIONS,
-  SPACE_TYPE_LABEL,
+  spaceLabel,
   archiveSpace,
   changeSpaceStatus,
   deleteSpace,
@@ -83,7 +83,7 @@ export function SpaceSheet({ space, onOpenChange }: { space: Space | null; onOpe
                   {s.isArchived && <span className="rounded-full bg-status-neutral-bg px-2 py-0.5 text-xs text-status-neutral-fg">আর্কাইভ</span>}
                 </div>
                 <SheetDescription>
-                  {SPACE_TYPE_LABEL[s.type]} ·{" "}
+                  {spaceLabel(s)} ·{" "}
                   <Link href={`/properties/${s.propertyId}`} className="underline-offset-2 hover:underline">
                     {s.property.name}
                   </Link>

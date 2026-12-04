@@ -1,4 +1,4 @@
-import { Building2, DoorOpen, FileText, LayoutDashboard, ReceiptText, Settings, UsersRound, type LucideIcon } from "lucide-react";
+import { Building2, DoorOpen, FileText, LayoutDashboard, Layers, ReceiptText, Settings, UsersRound, type LucideIcon } from "lucide-react";
 
 export type NavItem = {
   label: string;
@@ -12,10 +12,11 @@ export type NavItem = {
 
 export const WORKSPACE_NAV: NavItem[] = [
   { label: "ড্যাশবোর্ড", href: "/dashboard", icon: LayoutDashboard, bottom: true },
-  { label: "সম্পত্তি", href: "/properties", icon: Building2, permission: "property.view", bottom: true },
-  { label: "ইউনিট (space)", href: "/spaces", icon: DoorOpen, permission: "space.view" },
+  { label: "সম্পত্তি ও ভবন", href: "/properties", icon: Building2, permission: "property.view", bottom: true },
+  { label: "জায়গা (Spaces)", href: "/spaces", icon: DoorOpen, permission: "space.view" },
+  { label: "জায়গার ধরন / Space Types", href: "/space-types", icon: Layers, permission: "space.view" },
   { label: "ভাড়াটিয়া", href: "/renters", icon: UsersRound, permission: "renter.view", bottom: true },
-  { label: "চুক্তি", href: "/agreements", icon: FileText, permission: "agreement.view" },
+  { label: "ভাড়া বরাদ্দ ও চুক্তি", href: "/agreements", icon: FileText, permission: "agreement.view" },
   { label: "ইনভয়েস", href: "/invoices", icon: ReceiptText, permission: "invoice.view", bottom: true },
   { label: "সেটিংস", href: "/settings", icon: Settings },
 ];

@@ -13,7 +13,7 @@ import { getProperty, listProperties } from "@/features/properties/api/propertie
 import { showFormError } from "@/lib/api/form-errors";
 import { toLatinDigits } from "@/lib/format";
 import { queryKeys } from "@/lib/query/query-keys";
-import { SPACE_TYPES, SPACE_TYPE_LABEL, createSpace, floorName, updateSpace, type Space, type SpaceInput, type SpaceType } from "../api/spaces.api";
+import { SPACE_TYPES, SPACE_TYPE_LABEL, createSpace, floorName, listSpaceTypeTemplates, updateSpace, type Space, type SpaceInput, type SpaceType } from "../api/spaces.api";
 
 const money = z
   .string()
@@ -29,6 +29,7 @@ const schema = z.object({
     .max(30, "সর্বোচ্চ ৩০ অক্ষর")
     .regex(/^[\p{L}\p{N}][\p{L}\p{M}\p{N} _\-/.#]*$/u, "অক্ষর, অঙ্ক, স্পেস, '-', '_', '/', '.', '#' চলবে"),
   type: z.enum(SPACE_TYPES),
+  spaceTypeTemplateId: z.string(),
   buildingId: z.string(),
   floorId: z.string(),
   areaSqft: z
@@ -39,7 +40,7 @@ const schema = z.object({
   defaultServiceCharge: money,
 });
 type FormValues = z.infer<typeof schema>;
-const FIELDS = ["propertyId", "code", "type", "buildingId", "floorId", "areaSqft", "defaultRent", "defaultServiceCharge"] as const;
+const FIELDS = ["propertyId", "code", "type", "spaceTypeTemplateId", "buildingId", "floorId", "areaSqft", "defaultRent", "defaultServiceCharge"] as const;
 
 const amount = (v: string) => (v.trim() === "" ? 0 : Number(toLatinDigits(v.trim()).replace(/,/g, "")));
 
@@ -47,6 +48,7 @@ function toInput(v: FormValues): SpaceInput {
   return {
     code: v.code.trim(),
     type: v.type,
+    spaceTypeTemplateId: v.spaceTypeTemplateId || null,
     buildingId: v.buildingId || null,
     floorId: v.floorId || null,
     areaSqft: v.areaSqft.trim() === "" ? null : Number(toLatinDigits(v.areaSqft.trim())),
@@ -106,6 +108,7 @@ function SpaceForm({
       propertyId: fixedPropertyId ?? "",
       code: space?.code ?? "",
       type: space?.type ?? "FLAT",
+      spaceTypeTemplateId: space?.spaceTypeTemplateId ?? "",
       buildingId: space?.buildingId ?? preset?.buildingId ?? "",
       floorId: space?.floorId ?? preset?.floorId ?? "",
       areaSqft: plain(space?.areaSqft),
@@ -122,6 +125,7 @@ function SpaceForm({
     queryFn: () => listProperties({ pageSize: 100, sort: "name", order: "asc" }),
     enabled: !fixedPropertyId,
   });
+  const typeTemplates = useQuery({ queryKey: ["workspace", "space-types"], queryFn: listSpaceTypeTemplates });
   const detail = useQuery({
     queryKey: queryKeys.properties.detail(propertyId),
     queryFn: () => getProperty(propertyId),
@@ -149,7 +153,7 @@ function SpaceForm({
         queryClient.invalidateQueries({ queryKey: queryKeys.properties.all }),
         queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all }),
       ]);
-      toast.success(space ? "ইউনিট সংরক্ষণ হয়েছে" : "নতুন ইউনিট যোগ হয়েছে");
+      toast.success(space ? "জায়গা সংরক্ষণ হয়েছে" : "নতুন জায়গা যোগ হয়েছে");
       close();
     },
     onError: (e) =>
@@ -166,8 +170,8 @@ function SpaceForm({
   return (
     <form noValidate onSubmit={form.handleSubmit((v) => mutation.mutate(v))} className="space-y-5">
       <DialogHeader>
-        <DialogTitle>{space ? `ইউনিট ${space.code} সম্পাদনা` : "নতুন ইউনিট"}</DialogTitle>
-        <DialogDescription>ফ্ল্যাট, দোকান, পার্কিং বা সিট: যা আলাদা করে ভাড়া দেন।</DialogDescription>
+        <DialogTitle>{space ? `জায়গা ${space.code} সম্পাদনা` : "নতুন জায়গা"}</DialogTitle>
+        <DialogDescription>ফ্ল্যাট, দোকান, parking slot বা অন্য যে জায়গা আলাদা করে ভাড়া দেন।</DialogDescription>
       </DialogHeader>
 
       {!fixedPropertyId && (
@@ -194,15 +198,13 @@ function SpaceForm({
         <FormField id="space-code" label="কোড" required error={errors.code?.message} hint="যেমন: A-3, দোকান ৫">
           <Input autoFocus autoComplete="off" {...field("code")} />
         </FormField>
-        <FormField id="space-type" label="ধরন" required error={errors.type?.message}>
-          <NativeSelect {...field("type")}>
-            {SPACE_TYPES.map((t: SpaceType) => (
-              <option key={t} value={t}>
-                {SPACE_TYPE_LABEL[t]}
-              </option>
-            ))}
+        <FormField id="space-template" label="জায়গার ধরন" error={errors.spaceTypeTemplateId?.message} hint="ধরন module থেকে বেছে নিলে default rent prefill হবে।">
+          <NativeSelect value={form.watch("spaceTypeTemplateId")} onChange={(event) => { const selected = typeTemplates.data?.find((item) => item.id === event.target.value); form.setValue("spaceTypeTemplateId", event.target.value, { shouldDirty: true }); if (selected) { form.setValue("type", selected.type, { shouldDirty: true }); form.setValue("defaultRent", String(selected.defaultRent), { shouldDirty: true }); form.setValue("defaultServiceCharge", String(selected.defaultServiceCharge), { shouldDirty: true }); } }}>
+            <option value="">Built-in ধরন বাছুন</option>
+            {typeTemplates.data?.filter((item) => item.isActive).map((template) => <option key={template.id} value={template.id}>{template.nameBn} / {template.nameEn}</option>)}
           </NativeSelect>
         </FormField>
+        {!form.watch("spaceTypeTemplateId") ? <FormField id="space-type" label="সিস্টেম type" required error={errors.type?.message}><NativeSelect {...field("type")} onChange={(event) => { form.setValue("type", event.target.value as SpaceType, { shouldDirty: true }); form.setValue("spaceTypeTemplateId", "", { shouldDirty: true }); }}>{SPACE_TYPES.map((t: SpaceType) => <option key={t} value={t}>{SPACE_TYPE_LABEL[t]}</option>)}</NativeSelect></FormField> : null}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">

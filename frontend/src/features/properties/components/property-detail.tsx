@@ -53,6 +53,7 @@ import {
 } from "../api/properties.api";
 import { OccupancyBar } from "./occupancy-bar";
 import { PropertyFormDialog } from "./property-form-dialog";
+import { InventorySetupDialog } from "./inventory-setup-dialog";
 import { BuildingDialog, FloorDialog } from "./structure-dialogs";
 
 const SPACE_PAGE = 100;
@@ -74,6 +75,7 @@ type Confirm =
 
 type Dialog =
   | { kind: "edit-property" }
+  | { kind: "inventory-setup" }
   | { kind: "building"; building?: BuildingT }
   | { kind: "floor"; building: BuildingT; floor?: Floor }
   | { kind: "space"; buildingId?: string; floorId?: string };
@@ -193,9 +195,7 @@ export function PropertyDetail() {
         actions={
           <>
             {canAddSpace && (
-              <Button onClick={() => setDialog({ kind: "space" })}>
-                <Plus aria-hidden="true" /> নতুন ইউনিট
-              </Button>
+              <><Button variant="outline" onClick={() => setDialog({ kind: "inventory-setup" })}><Layers aria-hidden="true" /> একসাথে জায়গা setup</Button><Button onClick={() => setDialog({ kind: "space" })}><Plus aria-hidden="true" /> নতুন জায়গা</Button></>
             )}
             {canEdit && (
               <Button
@@ -212,7 +212,7 @@ export function PropertyDetail() {
 
       {p.isArchived && (
         <p className="mb-4 rounded-lg border border-border bg-muted p-3 text-sm text-muted-foreground">
-          সম্পত্তিটি আর্কাইভ করা। ফিরিয়ে না আনা পর্যন্ত এর বিল্ডিং বা ইউনিট
+          সম্পত্তিটি আর্কাইভ করা। ফিরিয়ে না আনা পর্যন্ত এর বিল্ডিং বা জায়গা
           বদলানো যাবে না।
         </p>
       )}
@@ -229,13 +229,13 @@ export function PropertyDetail() {
               p.buildings.reduce((n, b) => n + b.floorsByBuilding.length, 0),
             )}
           />
-          <Stat label="খালি ইউনিট" value={formatNumber(p.spaceCounts.VACANT)} />
-          <Stat label="মোট ইউনিট" value={formatNumber(p.spaceCounts.total)} />
+          <Stat label="খালি জায়গা" value={formatNumber(p.spaceCounts.VACANT)} />
+          <Stat label="মোট জায়গা" value={formatNumber(p.spaceCounts.total)} />
         </div>
       </section>
 
       <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">বিল্ডিং ও ইউনিট</h2>
+        <h2 className="text-lg font-semibold">বিল্ডিং ও ভাড়ার জায়গা</h2>
         {canEdit && (
           <Button
             variant="outline"
@@ -258,7 +258,7 @@ export function PropertyDetail() {
           <EmptyState
             icon={Building}
             title="কাঠামো এখনো সাজানো হয়নি"
-            description="বড় বাড়ি বা কমপ্লেক্স হলে আগে বিল্ডিং ও তলা যোগ করুন; ছোট হলে সরাসরি ইউনিট যোগ করতে পারেন।"
+            description="আগে building ও floor যোগ করুন; তারপর বাড়ি, shop, parking slot বা অন্য জায়গা যোগ করুন।"
             action={
               <div className="flex flex-wrap justify-center gap-2">
                 {canEdit && (
@@ -271,7 +271,7 @@ export function PropertyDetail() {
                 )}
                 {canAddSpace && (
                   <Button onClick={() => setDialog({ kind: "space" })}>
-                    <Plus aria-hidden="true" /> ইউনিট
+                    <Plus aria-hidden="true" /> জায়গা
                   </Button>
                 )}
               </div>
@@ -295,7 +295,7 @@ export function PropertyDetail() {
           {list.some((s) => !s.buildingId) && (
             <section className="rounded-xl border border-border bg-card p-4">
               <h3 className="mb-3 text-sm font-medium text-muted-foreground">
-                {p.buildings.length ? "বিল্ডিং ছাড়া ইউনিট" : "ইউনিট"}
+                {p.buildings.length ? "বিল্ডিং ছাড়া জায়গা" : "জায়গা"}
               </h3>
               <SpaceGrid
                 spaces={list.filter((s) => !s.buildingId)}
@@ -305,12 +305,12 @@ export function PropertyDetail() {
           )}
           {truncated && (
             <p className="text-sm text-muted-foreground">
-              প্রথম {formatNumber(SPACE_PAGE)}টি ইউনিট দেখানো হচ্ছে।{" "}
+              প্রথম {formatNumber(SPACE_PAGE)}টি জায়গা দেখানো হচ্ছে।{" "}
               <Link
                 href={`/spaces?propertyId=${p.id}`}
                 className="font-medium text-primary hover:underline"
               >
-                সব ইউনিট তালিকায় দেখুন
+                সব জায়গার তালিকা দেখুন
               </Link>
             </p>
           )}
@@ -347,6 +347,7 @@ export function PropertyDetail() {
             : undefined
         }
       />
+      <InventorySetupDialog open={dialog?.kind === "inventory-setup"} onOpenChange={(open) => !open && setDialog(null)} propertyId={p.id} buildings={p.buildings} />
       <SpaceSheet
         space={selected}
         onOpenChange={(o) => !o && setSelected(null)}
@@ -451,7 +452,7 @@ function BuildingCard({
           <h3 className="font-semibold">{b.name}</h3>
           <span className="text-sm text-muted-foreground">
             · {formatNumber(b.floorsByBuilding.length)} তলা ·{" "}
-            {formatNumber(spaces.length)} ইউনিট
+            {formatNumber(spaces.length)}টি জায়গা
           </span>
         </div>
         {canEdit && (
@@ -487,7 +488,7 @@ function BuildingCard({
 
       {floors.length === 0 && noFloor.length === 0 ? (
         <p className="px-4 py-6 text-center text-sm text-muted-foreground">
-          এখনো কোনো তলা বা ইউনিট নেই।
+          এখনো কোনো তলা বা ভাড়ার জায়গা নেই।
         </p>
       ) : (
         <ol className="divide-y divide-border">
@@ -601,7 +602,7 @@ function SpaceGrid({
             onClick={onAdd}
             className="flex h-full min-h-14 w-full items-center justify-center gap-1 rounded-lg border border-dashed border-border text-sm text-muted-foreground hover:border-primary hover:text-primary"
           >
-            <Plus aria-hidden="true" className="size-4" /> ইউনিট
+            <Plus aria-hidden="true" className="size-4" /> জায়গা
           </button>
         </li>
       )}

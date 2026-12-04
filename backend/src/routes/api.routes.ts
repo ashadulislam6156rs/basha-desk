@@ -6,21 +6,25 @@ import { agreementsRouter, chargeTypesRouter } from "../modules/agreements/agree
 import { authRouter } from "../modules/auth/auth.routes.js";
 import { invoicesRouter } from "../modules/billing/invoices.routes.js";
 import { platformRouter } from "../modules/platform/platform.routes.js";
+import { siteContentRouter } from "../modules/site-content/site-content.routes.js";
 import { buildingsRouter, floorsRouter } from "../modules/properties/buildings.routes.js";
 import { propertiesRouter } from "../modules/properties/properties.routes.js";
 import { rentersRouter } from "../modules/renters/renters.routes.js";
 import { spacesRouter } from "../modules/spaces/spaces.routes.js";
+import { spaceTypesRouter } from "../modules/space-types/space-types.routes.js";
 
 export const apiRouter = Router();
 
 apiRouter.use(apiRateLimit);
 apiRouter.use("/platform", platformRouter);
+apiRouter.use("/site-content", siteContentRouter);
 apiRouter.use("/auth", authRouter);
 apiRouter.use("/access", accessRouter);
 apiRouter.use("/properties", propertiesRouter);
 apiRouter.use("/buildings", buildingsRouter);
 apiRouter.use("/floors", floorsRouter);
 apiRouter.use("/spaces", spacesRouter);
+apiRouter.use("/space-types", spaceTypesRouter);
 apiRouter.use("/renters", rentersRouter);
 apiRouter.use("/agreements", agreementsRouter);
 apiRouter.use("/charge-types", chargeTypesRouter);

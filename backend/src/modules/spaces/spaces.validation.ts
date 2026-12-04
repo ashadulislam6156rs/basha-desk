@@ -32,6 +32,7 @@ export const spaceCreateSchema = z.object({
   propertyId: z.string().uuid(),
   code,
   type: z.enum(SPACE_TYPES),
+  spaceTypeTemplateId: z.string().uuid().nullable().optional(),
   ...placement,
   areaSqft: z.coerce.number().positive().max(1_000_000).nullable().optional(),
   defaultRent: money.default(0),
@@ -39,12 +40,31 @@ export const spaceCreateSchema = z.object({
   attributes: attributes.default({}),
 });
 
+const bulkEntry = z.object({
+  spaceTypeTemplateId: z.string().uuid(),
+  floorId: z.string().uuid().nullable(),
+  codePrefix: z.string().trim().min(1).max(20).regex(/^[\p{L}\p{N}][\p{L}\p{M}\p{N}_\-/.#]*$/u),
+  count: z.coerce.number().int().min(1).max(200),
+  startNumber: z.coerce.number().int().min(0).max(999_999),
+  padding: z.coerce.number().int().min(1).max(6).default(2),
+  areaSqft: z.coerce.number().positive().max(1_000_000).nullable().optional(),
+  defaultRent: money.optional(),
+  defaultServiceCharge: money.optional(),
+});
+
+export const spaceBulkCreateSchema = z.object({
+  propertyId: z.string().uuid(),
+  buildingId: z.string().uuid(),
+  entries: z.array(bulkEntry).min(1).max(30),
+}).refine((value) => value.entries.reduce((sum, entry) => sum + entry.count, 0) <= 500, { message: "At most 500 spaces can be created in one setup.", path: ["entries"] });
+
 export const spaceUpdateSchema = z
   .object({
     // optimistic concurrency: GET এ পাওয়া version; অন্য কেউ মাঝে বদলালে 409
     version: z.coerce.number().int().min(1),
     code: code.optional(),
     type: z.enum(SPACE_TYPES).optional(),
+    spaceTypeTemplateId: z.string().uuid().nullable().optional(),
     ...placement,
     areaSqft: z.coerce.number().positive().max(1_000_000).nullable().optional(),
     defaultRent: money.optional(),
@@ -70,5 +90,6 @@ export const spaceListFilterSchema = z.object({
 });
 
 export type SpaceCreateInput = z.infer<typeof spaceCreateSchema>;
+export type SpaceBulkCreateInput = z.infer<typeof spaceBulkCreateSchema>;
 export type SpaceUpdateInput = z.infer<typeof spaceUpdateSchema>;
 export type SpaceListFilter = z.infer<typeof spaceListFilterSchema>;

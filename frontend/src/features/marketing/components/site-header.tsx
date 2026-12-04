@@ -9,13 +9,16 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { NAV } from "../content";
+import { useMarketingSettings } from "./marketing-settings-provider";
 
 function Logo({ className }: { className?: string }) {
-  return <Image src="/assets/logos/basha-desk-logo-transparent.png" alt="Basha Desk" width={1530} height={476} priority className={cn("h-auto w-36 sm:w-44", className)} />;
+  const settings = useMarketingSettings();
+  return <Image src={settings.logoUrl || "/assets/logos/basha-desk-logo-transparent.png"} alt={settings.siteName} width={1530} height={476} priority unoptimized className={cn("h-auto w-36 sm:w-44", className)} />;
 }
 
 /** Sticky header: উপরে স্বচ্ছ, scroll করলে সাদা ঝাপসা + ছায়া; মোবাইলে পাশের মেনু। */
 export function SiteHeader() {
+  const settings = useMarketingSettings();
   const pathname = usePathname();
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
@@ -37,7 +40,7 @@ export function SiteHeader() {
       )}
     >
       <div className={cn("mx-auto flex max-w-7xl items-center justify-between px-4 transition-all sm:px-6 lg:px-8", scrolled ? "h-16" : "h-20")}>
-        <Link href="/" aria-label="Basha Desk হোম" className="rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
+        <Link href="/" aria-label={`${settings.siteName} হোম`} className="rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none">
           <Logo />
         </Link>
 

@@ -31,6 +31,8 @@ app.use(
       "X-Document-Name",
       "X-Document-Mime",
       "X-Document-Kind",
+      "X-Image-Name",
+      "X-Image-Mime",
     ],
     exposedHeaders: [
       "X-Request-Id",

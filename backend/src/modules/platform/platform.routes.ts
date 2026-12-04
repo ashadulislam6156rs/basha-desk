@@ -13,6 +13,7 @@ import { platformTenantsRouter } from "../platform-tenants/platform-tenants.rout
 import { platformSupportRouter } from "../platform-support/platform-support.routes.js";
 import { platformOpsRouter } from "../platform-ops/platform-ops.routes.js";
 import { platformOverviewRouter } from "./platform-overview.routes.js";
+import { platformWebsiteRouter } from "../platform-website/platform-website.routes.js";
 
 const router = Router();
 const PLATFORM_COOKIE = "platform_sid";
@@ -240,6 +241,7 @@ router.use("/billing", platformBillingRouter);
 router.use("/support", platformSupportRouter);
 router.use("/ops", platformOpsRouter);
 router.use("/overview", platformOverviewRouter);
+router.use("/website", platformWebsiteRouter);
 
 router.get("/audit-logs", async (request, response) => {
   const query = parseListQuery(request.query, ["createdAt", "action", "entityType"], "createdAt");

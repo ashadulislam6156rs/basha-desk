@@ -8,13 +8,14 @@ import {
   archiveSpace,
   changeSpaceStatus,
   createSpace,
+  createSpacesBulk,
   deleteSpace,
   getSpace,
   listSpaces,
   restoreSpace,
   updateSpace,
 } from "./spaces.service.js";
-import { spaceCreateSchema, spaceListFilterSchema, spaceStatusChangeSchema, spaceUpdateSchema } from "./spaces.validation.js";
+import { spaceBulkCreateSchema, spaceCreateSchema, spaceListFilterSchema, spaceStatusChangeSchema, spaceUpdateSchema } from "./spaces.validation.js";
 
 // /api/v1/spaces — permission (role) + parent property এর scope (service স্তরে)
 const id = (request: Request) => z.string().uuid().parse(request.params.id);
@@ -41,6 +42,11 @@ spacesRouter.get(
       ),
     { raw: true },
   ),
+);
+spacesRouter.post(
+  "/bulk",
+  ...can("space.create", true),
+  tenantHandler((req, tx, actor) => createSpacesBulk(tx, actor, spaceBulkCreateSchema.parse(req.body)), { status: 201, conflict: CODE_TAKEN }),
 );
 spacesRouter.post(
   "/",

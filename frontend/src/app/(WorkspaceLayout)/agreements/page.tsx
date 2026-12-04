@@ -1,7 +1,7 @@
-import { ComingSoon } from "@/components/common/coming-soon";
+import { RentalAllocationPage } from "@/features/agreements/components/rental-allocation-page";
 
-export const metadata = { title: "চুক্তি | Basha Desk" };
+export const metadata = { title: "ভাড়া বরাদ্দ ও চুক্তি | Basha Desk" };
 
 export default function Page() {
-  return <ComingSoon title="চুক্তি" description="চুক্তির উইজার্ড, ডিটেইল ও ডিপোজিট" planId="P3-12" />;
+  return <RentalAllocationPage />;
 }

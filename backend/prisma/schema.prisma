@@ -78,6 +78,12 @@ enum PlatformInvoiceStatus {
   @@map("platform_invoice_status")
 }
 
+enum BlogPostStatus {
+  DRAFT
+  PUBLISHED
+  @@map("blog_post_status")
+}
+
 // permission এর action (module-wise checkbox matrix এর কলাম)
 enum PermissionAction {
   VIEW
@@ -401,6 +407,7 @@ model Tenant {
   propertys Property[] @relation("Property_tenant")
   buildings Building[] @relation("Building_tenant")
   floors Floor[] @relation("Floor_tenant")
+  spaceTypeTemplates SpaceTypeTemplate[] @relation("SpaceTypeTemplate_tenant")
   spaces Space[] @relation("Space_tenant")
   documents Document[] @relation("Document_tenant")
   renters Renter[] @relation("Renter_tenant")
@@ -551,6 +558,9 @@ model PlatformUser {
   supportAccessGrantsByAgent SupportAccessGrant[] @relation("SupportAccessGrant_agent")
   supportAccessGrantsByGrantedBy SupportAccessGrant[] @relation("SupportAccessGrant_grantedBy")
   platformJobRunsByRequestedBy PlatformJobRun[] @relation("PlatformJobRun_requestedBy")
+  websiteSettingsUpdates WebsiteSettings[] @relation("WebsiteSettings_updatedBy")
+  blogPostsCreated BlogPost[] @relation("BlogPost_createdBy")
+  blogPostsUpdated BlogPost[] @relation("BlogPost_updatedBy")
   platformAuditLogsByPlatformUser PlatformAuditLog[] @relation("PlatformAuditLog_platformUser")
 
   @@index([deletedAt])
@@ -575,6 +585,53 @@ model PlatformJobRun {
   @@index([createdAt])
   @@index([jobName, startedAt])
   @@map("platform_job_runs")
+}
+
+model WebsiteSettings {
+  id String @id @default("default")
+  siteName String @default("Basha Desk") @map("site_name")
+  tagline String?
+  logoUrl String? @map("logo_url")
+  footerLogoUrl String? @map("footer_logo_url")
+  faviconUrl String? @map("favicon_url")
+  contactPhone String? @map("contact_phone")
+  contactEmail String? @db.Citext @map("contact_email")
+  contactAddress String? @map("contact_address")
+  contactHours String? @map("contact_hours")
+  facebookUrl String? @map("facebook_url")
+  instagramUrl String? @map("instagram_url")
+  linkedinUrl String? @map("linkedin_url")
+  youtubeUrl String? @map("youtube_url")
+  metaTitle String? @map("meta_title")
+  metaDescription String? @map("meta_description")
+  updatedById String? @db.Uuid @map("updated_by_id")
+  updatedAt DateTime @updatedAt @db.Timestamptz(6) @map("updated_at")
+
+  updatedBy PlatformUser? @relation("WebsiteSettings_updatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
+
+  @@map("website_settings")
+}
+
+model BlogPost {
+  id String @id @default(uuid(7)) @db.Uuid
+  slug String @unique
+  title String
+  excerpt String
+  content String @db.Text
+  coverImageUrl String? @map("cover_image_url")
+  tags String[] @default([])
+  status BlogPostStatus @default(DRAFT)
+  publishedAt DateTime? @db.Timestamptz(6) @map("published_at")
+  createdById String @db.Uuid @map("created_by_id")
+  updatedById String? @db.Uuid @map("updated_by_id")
+  createdAt DateTime @default(now()) @db.Timestamptz(6) @map("created_at")
+  updatedAt DateTime @updatedAt @db.Timestamptz(6) @map("updated_at")
+
+  createdBy PlatformUser @relation("BlogPost_createdBy", fields: [createdById], references: [id], onDelete: Restrict)
+  updatedBy PlatformUser? @relation("BlogPost_updatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
+
+  @@index([status, publishedAt])
+  @@map("blog_posts")
 }
 
 model PlatformInvite {
@@ -1026,12 +1083,36 @@ model Floor {
   @@map("floors")
 }
 
+// Reusable workspace-level space definitions (flat, shop, parking slot, custom room, etc.).
+model SpaceTypeTemplate {
+  id String @id @default(uuid(7)) @db.Uuid
+  tenantId String @db.Uuid @map("tenant_id")
+  code String
+  type SpaceType
+  nameBn String @map("name_bn")
+  nameEn String @map("name_en")
+  defaultRent Decimal @default(0) @db.Decimal(14, 2) @map("default_rent")
+  defaultServiceCharge Decimal @default(0) @db.Decimal(14, 2) @map("default_service_charge")
+  isSystem Boolean @default(false) @map("is_system")
+  isActive Boolean @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @db.Timestamptz(6) @map("created_at")
+  updatedAt DateTime @updatedAt @db.Timestamptz(6) @map("updated_at")
+
+  tenant Tenant @relation("SpaceTypeTemplate_tenant", fields: [tenantId], references: [id], onDelete: Restrict)
+  spaces Space[] @relation("Space_template")
+
+  @@unique([tenantId, code])
+  @@unique([tenantId, id])
+  @@map("space_type_templates")
+}
+
 model Space {
   id String @id @default(uuid(7)) @db.Uuid
   tenantId String @db.Uuid @map("tenant_id")
   propertyId String @db.Uuid @map("property_id")
   buildingId String? @db.Uuid @map("building_id")
   floorId String? @db.Uuid @map("floor_id")
+  spaceTypeTemplateId String? @db.Uuid @map("space_type_template_id")
   code String
   type SpaceType
   status SpaceStatus @default(VACANT)
@@ -1049,6 +1130,7 @@ model Space {
   property Property @relation("Space_property", fields: [tenantId, propertyId], references: [tenantId, id], onDelete: Restrict)
   building Building? @relation("Space_building", fields: [tenantId, buildingId], references: [tenantId, id], onDelete: Restrict)
   floor Floor? @relation("Space_floor", fields: [tenantId, floorId], references: [tenantId, id], onDelete: Restrict)
+  spaceTypeTemplate SpaceTypeTemplate? @relation("Space_template", fields: [tenantId, spaceTypeTemplateId], references: [tenantId, id], onDelete: Restrict)
   agreementSpacesBySpace AgreementSpace[] @relation("AgreementSpace_space")
   utilityMetersBySpace UtilityMeter[] @relation("UtilityMeter_space")
   maintenanceRequestsBySpace MaintenanceRequest[] @relation("MaintenanceRequest_space")

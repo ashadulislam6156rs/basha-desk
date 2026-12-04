@@ -1,8 +1,8 @@
-import { Mail, MapPin, Phone } from "lucide-react";
+import { Clock3, Link2, Mail, MapPin, Phone } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { CurrentYear } from "@/components/server/current-year";
-import { CONTACT } from "../content";
+import type { WebsiteSettings } from "../api/website-content.api";
 
 const COLUMNS = [
   {
@@ -19,6 +19,7 @@ const COLUMNS = [
     links: [
       { label: "আমাদের সম্পর্কে", href: "/about" },
       { label: "যোগাযোগ", href: "/contact" },
+      { label: "ব্লগ", href: "/blog" },
       { label: "ডেমো বুক করুন", href: "/contact?topic=demo" },
     ],
   },
@@ -31,29 +32,32 @@ const COLUMNS = [
   },
 ];
 
-export function SiteFooter() {
+export function SiteFooter({ settings }: { settings: WebsiteSettings }) {
+  const socials = [[settings.facebookUrl, "Facebook"], [settings.instagramUrl, "Instagram"], [settings.linkedinUrl, "LinkedIn"], [settings.youtubeUrl, "YouTube"]] as const;
   return (
     <footer className="relative overflow-hidden bg-[#0b2e2c] text-white/80">
       <div aria-hidden="true" className="pointer-events-none absolute -top-40 -right-40 size-[28rem] rounded-full bg-[#e6a34b]/10 blur-3xl" />
       <div className="relative mx-auto max-w-7xl px-4 pt-16 pb-8 sm:px-6 lg:px-8">
         <div className="grid gap-12 lg:grid-cols-[1.4fr_2fr]">
           <div>
-            {/* Brand নিয়ম: গাঢ় ব্যাকগ্রাউন্ডে লোগো সাদা চিপে */}
-            <Link href="/" className="inline-block rounded-2xl bg-white px-4 py-2">
-              <Image src="/assets/logos/basha-desk-logo.png" alt="Basha Desk" width={1774} height={887} className="h-auto w-40" />
+            {/* Transparent logo is rendered white on the dark footer. */}
+            <Link href="/" aria-label={`${settings.siteName} হোম`} className="inline-flex items-center">
+              <Image src={settings.footerLogoUrl === "/assets/logos/basha-desk-logo.png" ? "/assets/logos/basha-desk-logo-transparent.png" : settings.footerLogoUrl || settings.logoUrl || "/assets/logos/basha-desk-logo-transparent.png"} alt={settings.siteName} width={1530} height={476} unoptimized className="h-auto w-40 brightness-0 invert" />
             </Link>
-            <p className="mt-5 max-w-sm leading-relaxed text-white/70">বাসা ও ভাড়ার সহজ হিসাব। বাংলাদেশের বাড়িওয়ালা ও প্রপার্টি কোম্পানির জন্য তৈরি, পুরোপুরি বাংলায়।</p>
+            <p className="mt-5 max-w-sm leading-relaxed text-white/70">{settings.tagline || "বাসা ও ভাড়ার সহজ হিসাব। বাংলাদেশের বাড়িওয়ালা ও প্রপার্টি কোম্পানির জন্য তৈরি, পুরোপুরি বাংলায়।"}</p>
             <ul className="mt-6 space-y-3 text-sm">
-              <li className="flex items-center gap-3">
-                <Phone aria-hidden="true" className="size-4 text-[#f2bb6b]" /> {CONTACT.phone}
+              {settings.contactPhone ? <li className="flex items-center gap-3">
+                <Phone aria-hidden="true" className="size-4 text-[#f2bb6b]" /> <a href={`tel:${settings.contactPhone.replace(/[^\d+]/g, "")}`} className="hover:underline">{settings.contactPhone}</a>
               </li>
-              <li className="flex items-center gap-3">
-                <Mail aria-hidden="true" className="size-4 text-[#f2bb6b]" /> {CONTACT.email}
+              : null}
+              {settings.contactEmail ? <li className="flex items-center gap-3">
+                <Mail aria-hidden="true" className="size-4 text-[#f2bb6b]" /> <a href={`mailto:${settings.contactEmail}`} className="hover:underline">{settings.contactEmail}</a>
               </li>
-              <li className="flex items-center gap-3">
-                <MapPin aria-hidden="true" className="size-4 text-[#f2bb6b]" /> {CONTACT.address}
-              </li>
+              : null}
+              {settings.contactAddress ? <li className="flex items-center gap-3"><MapPin aria-hidden="true" className="size-4 text-[#f2bb6b]" /> {settings.contactAddress}</li> : null}
+              {settings.contactHours ? <li className="flex items-center gap-3"><Clock3 aria-hidden="true" className="size-4 text-[#f2bb6b]" /> {settings.contactHours}</li> : null}
             </ul>
+            <div className="mt-5 flex flex-wrap gap-2">{socials.filter(([href]) => href).map(([href, label]) => <a key={label} href={href!} target="_blank" rel="noopener noreferrer" aria-label={label} className="inline-flex h-9 items-center gap-2 rounded-full border border-white/20 px-3 text-xs hover:bg-white/10"><Link2 className="size-3.5" />{label}</a>)}</div>
           </div>
           <div className="grid grid-cols-2 gap-8 sm:grid-cols-3">
             {COLUMNS.map((col) => (
@@ -74,7 +78,7 @@ export function SiteFooter() {
         </div>
         <div className="mt-14 flex flex-col gap-3 border-t border-white/10 pt-6 text-xs text-white/50 sm:flex-row sm:items-center sm:justify-between">
           <p>
-            © <CurrentYear /> Basha Desk · সর্বস্বত্ব সংরক্ষিত
+            © <CurrentYear /> {settings.siteName} · সর্বস্বত্ব সংরক্ষিত
           </p>
           <p>
             ছবি:{" "}

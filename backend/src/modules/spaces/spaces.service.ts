@@ -8,7 +8,7 @@ import { canAccessProperty, scopedPropertyIds, type TenantActor } from "../../co
 import { assertWithinLimit, countTenantUsage } from "../platform-billing/entitlement.service.js";
 import { findScopedProperty } from "../properties/properties.service.js";
 import { isRemovableStatus, nextSpaceStatus, type SpaceAction, type SpaceStatus } from "./space-status.js";
-import type { SpaceCreateInput, SpaceListFilter, SpaceUpdateInput } from "./spaces.validation.js";
+import type { SpaceBulkCreateInput, SpaceCreateInput, SpaceListFilter, SpaceUpdateInput } from "./spaces.validation.js";
 
 type Tx = Prisma.TransactionClient;
 
@@ -17,6 +17,7 @@ const spaceSelect = {
   propertyId: true,
   buildingId: true,
   floorId: true,
+  spaceTypeTemplateId: true,
   code: true,
   type: true,
   status: true,
@@ -31,6 +32,7 @@ const spaceSelect = {
   property: { select: { name: true, isArchived: true } },
   building: { select: { name: true } },
   floor: { select: { level: true, label: true } },
+  spaceTypeTemplate: { select: { id: true, code: true, nameBn: true, nameEn: true } },
 } satisfies Prisma.SpaceSelect;
 
 type SpaceRow = Prisma.SpaceGetPayload<{ select: typeof spaceSelect }>;
@@ -87,6 +89,13 @@ async function resolvePlacement(
   return { buildingId: building, floorId: floorId ?? null };
 }
 
+async function resolveTemplate(tx: Tx, tenantId: string, templateId: string | null | undefined, type: string) {
+  if (templateId === undefined || templateId === null) return templateId;
+  const template = await tx.spaceTypeTemplate.findFirst({ where: { id: templateId, tenantId, isActive: true }, select: { type: true } });
+  if (!template || template.type !== type) throw new AppError(422, "ERR_SPACE_TYPE_TEMPLATE_INVALID", "Validation Error", "Select an active space type that matches this space.");
+  return templateId;
+}
+
 const auditView = (s: { code: string; type: string; status: string; defaultRent: Prisma.Decimal; defaultServiceCharge: Prisma.Decimal }) => ({
   code: s.code,
   type: s.type,
@@ -122,13 +131,14 @@ export async function listSpaces(tx: Tx, actor: TenantActor, query: ListQuery, f
 
 export const getSpace = findScopedSpace;
 
-export async function createSpace(tx: Tx, actor: TenantActor, input: SpaceCreateInput) {
+export async function createSpace(tx: Tx, actor: TenantActor, input: SpaceCreateInput, limitAlreadyChecked = false) {
   const property = await findScopedProperty(tx, actor, input.propertyId);
   if (property.isArchived) {
     throw new AppError(409, "ERR_PROPERTY_ARCHIVED", "Conflict", "Restore the property before adding spaces.");
   }
-  await assertWithinLimit(tx, actor.tenantId, "max_spaces", () => spacesUsed(tx, actor.tenantId));
+  if (!limitAlreadyChecked) await assertWithinLimit(tx, actor.tenantId, "max_spaces", () => spacesUsed(tx, actor.tenantId));
   const placement = await resolvePlacement(tx, actor.tenantId, input.propertyId, input.buildingId, input.floorId);
+  const spaceTypeTemplateId = await resolveTemplate(tx, actor.tenantId, input.spaceTypeTemplateId, input.type);
 
   const space = await tx.space.create({
     data: {
@@ -137,6 +147,7 @@ export async function createSpace(tx: Tx, actor: TenantActor, input: SpaceCreate
       ...placement,
       code: input.code,
       type: input.type,
+      spaceTypeTemplateId: spaceTypeTemplateId ?? null,
       areaSqft: input.areaSqft ?? null,
       defaultRent: input.defaultRent,
       defaultServiceCharge: input.defaultServiceCharge,
@@ -146,6 +157,39 @@ export async function createSpace(tx: Tx, actor: TenantActor, input: SpaceCreate
   });
   await writeAudit(tx, actor, "space.create", "space", space.id, { after: { propertyId: space.propertyId, ...auditView(space) } });
   return space;
+}
+
+export async function createSpacesBulk(tx: Tx, actor: TenantActor, input: SpaceBulkCreateInput) {
+  const count = input.entries.reduce((sum, entry) => sum + entry.count, 0);
+  await assertWithinLimit(tx, actor.tenantId, "max_spaces", () => spacesUsed(tx, actor.tenantId), count);
+  const property = await findScopedProperty(tx, actor, input.propertyId);
+  if (property.isArchived) throw new AppError(409, "ERR_PROPERTY_ARCHIVED", "Conflict", "Restore the property before adding spaces.");
+  const templates = await tx.spaceTypeTemplate.findMany({ where: { tenantId: actor.tenantId, id: { in: input.entries.map((entry) => entry.spaceTypeTemplateId) }, isActive: true } });
+  const byId = new Map(templates.map((template) => [template.id, template]));
+  const codes: string[] = [];
+  const normalizedCodes = new Set<string>();
+  const rows: Prisma.SpaceCreateManyInput[] = [];
+  for (const entry of input.entries) {
+    const template = byId.get(entry.spaceTypeTemplateId);
+    if (!template) throw new AppError(422, "ERR_SPACE_TYPE_TEMPLATE_INVALID", "Validation Error", "একটি জায়গার ধরন আর সক্রিয় নেই।");
+    const placement = await resolvePlacement(tx, actor.tenantId, input.propertyId, input.buildingId, entry.floorId);
+    if (placement.buildingId !== input.buildingId) throw new AppError(422, "ERR_PLACEMENT_MISMATCH", "Validation Error", "Floorটি নির্বাচিত building-এর মধ্যে নেই।");
+    for (let offset = 0; offset < entry.count; offset += 1) {
+      const code = `${entry.codePrefix}${String(entry.startNumber + offset).padStart(entry.padding, "0")}`;
+      const normalizedCode = code.toLocaleLowerCase();
+      if (normalizedCodes.has(normalizedCode)) throw new AppError(422, "ERR_SPACE_CODES_DUPLICATE", "Validation Error", `একই setup-এ code একাধিকবার আছে: ${code}`);
+      normalizedCodes.add(normalizedCode);
+      codes.push(code);
+      rows.push({ tenantId: actor.tenantId, propertyId: input.propertyId, ...placement, code, type: template.type, spaceTypeTemplateId: template.id, areaSqft: entry.areaSqft ?? null, defaultRent: entry.defaultRent ?? Number(template.defaultRent), defaultServiceCharge: entry.defaultServiceCharge ?? Number(template.defaultServiceCharge), attributes: {} });
+    }
+  }
+  await tx.space.createMany({ data: rows });
+  const spaces = await tx.space.findMany({ where: { tenantId: actor.tenantId, propertyId: input.propertyId, code: { in: codes } }, select: spaceSelect, orderBy: { code: "asc" } });
+  await tx.auditLog.createMany({ data: spaces.map((space) => ({
+    tenantId: actor.tenantId, userId: actor.userId, actorKind: "USER" as const, action: "space.create", entityType: "space", entityId: space.id,
+    after: { propertyId: space.propertyId, ...auditView(space) }, ip: actor.ip ?? null, requestId: actor.requestId,
+  })) });
+  return { created: spaces.length, spaces };
 }
 
 export async function updateSpace(tx: Tx, actor: TenantActor, spaceId: string, input: SpaceUpdateInput) {
@@ -164,6 +208,11 @@ export async function updateSpace(tx: Tx, actor: TenantActor, spaceId: string, i
   }
   for (const key of ["code", "type", "areaSqft", "defaultRent", "defaultServiceCharge", "attributes"] as const) {
     if (input[key] !== undefined) (data as Record<string, unknown>)[key] = input[key];
+  }
+  if (input.spaceTypeTemplateId !== undefined) {
+    data.spaceTypeTemplateId = await resolveTemplate(tx, actor.tenantId, input.spaceTypeTemplateId, input.type ?? before.type) ?? null;
+  } else if (input.type !== undefined && input.type !== before.type && before.spaceTypeTemplateId) {
+    data.spaceTypeTemplateId = await resolveTemplate(tx, actor.tenantId, null, input.type) ?? null;
   }
 
   // version মিললেই শুধু লেখে: দুজন একসাথে সম্পাদনা করলে পরেরজন 409 পায়

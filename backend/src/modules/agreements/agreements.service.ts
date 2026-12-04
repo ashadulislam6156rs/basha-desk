@@ -301,7 +301,7 @@ export async function deleteDraftAgreement(tx: Tx, actor: TenantActor, agreement
  * DRAFT → ACTIVE: space গুলো এখনো খালি (VACANT/RESERVED) হলে OCCUPIED, agreement_spaces সক্রিয়,
  * deposit রেকর্ড তৈরি (হাতে পেলে প্রথম RECEIVED লেনদেন সহ)।
  */
-export async function activateAgreement(tx: Tx, actor: TenantActor, agreementId: string, input: AgreementActivateInput) {
+export async function activateAgreement(tx: Tx, actor: TenantActor, agreementId: string, input: AgreementActivateInput, allowReserved = true) {
   const a = await findScopedAgreement(tx, actor, agreementId);
   nextAgreementStatus(a.status as AgreementStatus, "activate");
   const property = await tx.property.findFirstOrThrow({ where: { id: a.propertyId }, select: { isArchived: true } });
@@ -317,7 +317,7 @@ export async function activateAgreement(tx: Tx, actor: TenantActor, agreementId:
   // প্রতিটি space আলাদা করে দখল: অন্য কেউ আগে নিলে এই চুক্তি 409 (আর চুক্তি DRAFT ই থাকে)
   for (const line of a.agreementSpacesByAgreement) {
     const taken = await tx.space.updateMany({
-      where: { id: line.space.id, status: { in: ["VACANT", "RESERVED"] }, isArchived: false, deletedAt: null },
+      where: { id: line.space.id, status: allowReserved ? { in: ["VACANT", "RESERVED"] } : "VACANT", isArchived: false, deletedAt: null },
       data: { status: "OCCUPIED", version: { increment: 1 } },
     });
     if (taken.count !== 1) {
