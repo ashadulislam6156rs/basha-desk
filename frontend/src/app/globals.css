@@ -272,3 +272,24 @@ body {
   background: none !important;
   box-shadow: none !important;
 }
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  #agreement-print-root,
+  #agreement-print-root * {
+    visibility: visible !important;
+  }
+
+  #agreement-print-root {
+    position: fixed !important;
+    inset: 0 !important;
+    display: block !important;
+    width: 100% !important;
+    padding: 16mm !important;
+    background: white !important;
+    color: #111 !important;
+    font-family: "Hind Siliguri", sans-serif !important;
+  }
+}

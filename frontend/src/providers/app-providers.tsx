@@ -1,12 +1,52 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ThemeProvider } from "next-themes";
-import { useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { ApiError } from "@/lib/api/api-error";
 
+type Theme = "light" | "dark" | "system";
+type ThemeContextValue = { theme: Theme; resolvedTheme: "light" | "dark"; setTheme: (theme: Theme) => void };
+const ThemeContext = createContext<ThemeContextValue>({
+  theme: "system",
+  resolvedTheme: "light",
+  setTheme: () => {},
+});
+
+export function useTheme() {
+  return useContext(ThemeContext);
+}
+
 export function AppProviders({ children }: Readonly<{ children: ReactNode }>) {
+  const [theme, setThemeState] = useState<Theme>("system");
+  const [resolvedTheme, setResolvedTheme] = useState<"light" | "dark">("light");
+  const setTheme = useCallback((nextTheme: Theme) => {
+    setThemeState(nextTheme);
+    try {
+      localStorage.setItem("theme", nextTheme);
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("theme");
+      if (saved === "light" || saved === "dark" || saved === "system") setThemeState(saved);
+    } catch {}
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const update = () => setResolvedTheme(media.matches ? "dark" : "light");
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    const resolved = theme === "system" ? resolvedTheme : theme;
+    document.documentElement.classList.remove("light", "dark");
+    document.documentElement.classList.add(resolved);
+    document.documentElement.style.colorScheme = resolved;
+  }, [theme, resolvedTheme]);
+
+  const themeValue = useMemo(() => ({ theme, resolvedTheme, setTheme }), [theme, resolvedTheme, setTheme]);
   const [queryClient] = useState(
     () =>
       new QueryClient({
@@ -23,16 +63,11 @@ export function AppProviders({ children }: Readonly<{ children: ReactNode }>) {
   );
 
   return (
-    <ThemeProvider
-      attribute="class"
-      defaultTheme="system"
-      enableSystem
-      disableTransitionOnChange
-    >
+    <ThemeContext.Provider value={themeValue}>
       <QueryClientProvider client={queryClient}>
         {children}
         <Toaster richColors closeButton position="top-right" />
       </QueryClientProvider>
-    </ThemeProvider>
+    </ThemeContext.Provider>
   );
 }

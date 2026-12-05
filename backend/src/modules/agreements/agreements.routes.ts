@@ -4,6 +4,7 @@ import { parseListQuery } from "../../common/list-query.js";
 import { tenantHandler } from "../../common/tenant-handler.js";
 import { resolveTenantContext } from "../../middleware/tenant-context.js";
 import { requireTenantPermission, requireTenantSession, requireTrustedOrigin } from "../auth/auth.middleware.js";
+import { listRentAdvances, recordRentAdvance } from "../payments/payments.service.js";
 import {
   activateAgreement,
   addCharge,
@@ -85,6 +86,19 @@ agreementsRouter.patch(
   "/:id",
   ...can("agreement.edit", true),
   tenantHandler((req, tx, actor) => updateAgreement(tx, actor, uuid(req), agreementUpdateSchema.parse(req.body))),
+);
+agreementsRouter.get("/:id/rent-advances", ...can("payment.view"), tenantHandler((req, tx, actor) => listRentAdvances(tx, actor, uuid(req))));
+agreementsRouter.post(
+  "/:id/rent-advances",
+  ...can("payment.create", true),
+  tenantHandler((req, tx, actor) => recordRentAdvance(tx, actor, uuid(req), z.object({
+    amount: z.coerce.number().positive().max(1_000_000_000).refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6),
+    targetMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
+    method: z.enum(["CASH", "BKASH", "NAGAD", "ROCKET", "BANK", "CARD", "OTHER"]),
+    reference: z.string().trim().max(120).optional(),
+    paidAt: z.coerce.date().optional(),
+    notes: z.string().trim().max(500).optional(),
+  }).parse(req.body)), { status: 201 }),
 );
 agreementsRouter.delete("/:id", ...can("agreement.delete", true), tenantHandler((req, tx, actor) => deleteDraftAgreement(tx, actor, uuid(req))));
 

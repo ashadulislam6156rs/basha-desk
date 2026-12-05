@@ -1255,6 +1255,7 @@ model Agreement {
   agreementChargesByAgreement AgreementCharge[] @relation("AgreementCharge_agreement")
   rentEscalationsByAgreement RentEscalation[] @relation("RentEscalation_agreement")
   invoicesByAgreement Invoice[] @relation("Invoice_agreement")
+  paymentAllocationsByAgreement PaymentAllocation[] @relation("PaymentAllocation_agreement")
   deposit Deposit? @relation("Deposit_agreement")
 
   @@unique([tenantId, number])
@@ -1459,7 +1460,9 @@ model PaymentAllocation {
   id String @id @default(uuid(7)) @db.Uuid
   tenantId String @db.Uuid @map("tenant_id")
   paymentId String @db.Uuid @map("payment_id")
+  agreementId String? @db.Uuid @map("agreement_id")
   invoiceId String? @db.Uuid @map("invoice_id")
+  targetPeriodStart DateTime? @db.Date @map("target_period_start")
   amount Decimal @db.Decimal(14, 2)
   kind AllocationKind
   reversedAt DateTime? @db.Timestamptz(6) @map("reversed_at")
@@ -1469,8 +1472,10 @@ model PaymentAllocation {
   tenant Tenant @relation("PaymentAllocation_tenant", fields: [tenantId], references: [id], onDelete: Restrict)
   payment Payment @relation("PaymentAllocation_payment", fields: [tenantId, paymentId], references: [tenantId, id], onDelete: Restrict)
   invoice Invoice? @relation("PaymentAllocation_invoice", fields: [tenantId, invoiceId], references: [tenantId, id], onDelete: Restrict)
+  agreement Agreement? @relation("PaymentAllocation_agreement", fields: [tenantId, agreementId], references: [tenantId, id], onDelete: Restrict)
 
   @@index([tenantId, invoiceId])
+  @@index([tenantId, agreementId, targetPeriodStart])
   @@index([tenantId, paymentId])
   @@unique([tenantId, id])
   @@map("payment_allocations")
