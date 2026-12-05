@@ -4,12 +4,13 @@ import { Search, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { useT } from "@/lib/ui-language";
 
 /** টাইপ করা থামলে (debounce) onChange; বাইরে থেকে মান বদলালে (URL) সিঙ্ক থাকে। */
 export function SearchInput({
   value,
   onChange,
-  placeholder = "খুঁজুন…",
+  placeholder,
   delay = 350,
   className,
 }: {
@@ -19,6 +20,8 @@ export function SearchInput({
   delay?: number;
   className?: string;
 }) {
+  const { t } = useT();
+  const resolvedPlaceholder = placeholder ?? t("খুঁজুন…", "Search…");
   const [text, setText] = useState(value ?? "");
   // বাইরে থেকে মান বদলালে (URL/back বাটন) render এর সময়েই মিলিয়ে নেওয়া (effect ছাড়া)
   const [prevValue, setPrevValue] = useState(value);
@@ -45,11 +48,11 @@ export function SearchInput({
   return (
     <div className={cn("relative w-full sm:w-72", className)}>
       <Search aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-      <Input type="search" value={text} onChange={(e) => handle(e.target.value)} placeholder={placeholder} aria-label={placeholder} className="h-9 pr-8 pl-9" />
+      <Input type="search" value={text} onChange={(e) => handle(e.target.value)} placeholder={resolvedPlaceholder} aria-label={resolvedPlaceholder} className="h-9 pr-8 pl-9" />
       {text && (
         <button
           type="button"
-          aria-label="মুছে ফেলুন"
+          aria-label={t("মুছে ফেলুন", "Clear")}
           onClick={() => {
             setText("");
             if (timer.current) clearTimeout(timer.current);

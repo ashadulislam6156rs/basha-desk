@@ -30,6 +30,12 @@ const chargeLine = z.object({
   endDate: date.nullable().optional(),
 });
 
+const depositReceipt = z.object({
+  amount: positiveMoney,
+  method: z.enum(["CASH", "BKASH", "NAGAD", "ROCKET", "BANK", "CARD", "OTHER"]),
+  reference: z.string().trim().max(120).optional(),
+});
+
 const terms = {
   startDate: date,
   endDate: date.nullable().optional(),
@@ -69,12 +75,6 @@ export const agreementUpdateSchema = z
   .refine((v) => Object.entries(v).some(([k, x]) => k !== "version" && x !== undefined), { message: "At least one field besides version is required." })
   .refine(datesInOrder, { message: "endDate must be on or after startDate.", path: ["endDate"] })
   .refine(uniqueSpaces, { message: "A space is listed twice.", path: ["spaces"] });
-
-const depositReceipt = z.object({
-  amount: positiveMoney,
-  method: z.enum(["CASH", "BKASH", "NAGAD", "ROCKET", "BANK", "CARD", "OTHER"]),
-  reference: z.string().trim().max(120).optional(),
-});
 
 export const agreementActivateSchema = z.object({
   version: z.coerce.number().int().min(1),
@@ -128,7 +128,7 @@ export const chargeTypeCreateSchema = z.object({
   code: z.string().trim().toUpperCase().regex(/^[A-Z][A-Z0-9_]{1,29}$/),
   nameBn: z.string().trim().min(1).max(80),
   nameEn: z.string().trim().min(1).max(80),
-  category: z.enum(["RENT", "SERVICE_CHARGE", "ELECTRICITY", "GAS", "WATER", "PARKING", "LATE_FEE", "OTHER"]),
+  category: z.enum(["RENT", "SERVICE_CHARGE", "ELECTRICITY", "GAS", "WATER", "PARKING", "LATE_FEE", "OTHER"]).default("OTHER"),
   isTaxable: z.boolean().default(false),
 });
 export const chargeTypeUpdateSchema = z

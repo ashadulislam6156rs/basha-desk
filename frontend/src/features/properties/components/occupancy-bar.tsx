@@ -1,14 +1,14 @@
 import { formatNumber } from "@/lib/format";
+import { useT } from "@/lib/ui-language";
 import { cn } from "@/lib/utils";
 import type { SpaceCounts } from "../api/properties.api";
 
 const SEGMENTS = [
-  { key: "OCCUPIED", label: "ভাড়া দেওয়া", className: "bg-status-success-fg" },
-  { key: "RESERVED", label: "রিজার্ভড", className: "bg-status-warning-fg" },
-  { key: "VACANT", label: "খালি", className: "bg-status-info-fg/70" },
+  { key: "OCCUPIED", label: ["ভাড়া দেওয়া", "Occupied"], className: "bg-status-success-fg" },
+  { key: "VACANT", label: ["খালি", "Vacant"], className: "bg-status-info-fg/70" },
   {
     key: "MAINTENANCE",
-    label: "মেইনটেন্যান্স",
+    label: ["মেইনটেন্যান্স", "Maintenance"],
     className: "bg-status-neutral-fg/50",
   },
 ] as const;
@@ -23,24 +23,25 @@ export function OccupancyBar({
   showLegend?: boolean;
   className?: string;
 }) {
+  const { t, language: locale } = useT();
   const rate = counts.total
     ? Math.round((counts.OCCUPIED / counts.total) * 100)
     : 0;
   return (
     <div className={cn("space-y-2", className)}>
       <div className="flex items-baseline justify-between text-sm">
-        <span className="text-muted-foreground">ভাড়া দেওয়া</span>
+        <span className="text-muted-foreground">{t("ভাড়া দেওয়া", "Occupied")}</span>
         <span className="font-semibold tabular-nums">
-          {formatNumber(counts.OCCUPIED)}/{formatNumber(counts.total)}
+          {formatNumber(counts.OCCUPIED, locale)}/{formatNumber(counts.total, locale)}
           <span className="ml-1.5 font-normal text-muted-foreground">
-            ({formatNumber(rate)}%)
+            ({formatNumber(rate, locale)}%)
           </span>
         </span>
       </div>
       <div
         className="flex h-2 overflow-hidden rounded-full bg-muted"
         role="img"
-        aria-label={SEGMENTS.map((s) => `${s.label} ${counts[s.key]}`).join(
+        aria-label={SEGMENTS.map((s) => `${t(s.label[0], s.label[1])} ${counts[s.key]}`).join(
           ", ",
         )}
       >
@@ -63,7 +64,7 @@ export function OccupancyBar({
                 aria-hidden="true"
                 className={cn("size-2 rounded-full", s.className)}
               />
-              {s.label} {formatNumber(counts[s.key])}
+              {t(s.label[0], s.label[1])} {formatNumber(counts[s.key], locale)}
             </li>
           ))}
         </ul>

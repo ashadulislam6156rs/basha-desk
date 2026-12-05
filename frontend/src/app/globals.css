@@ -249,3 +249,26 @@
   .animate-float, .animate-float-slow, .animate-marquee, .animate-blob, .animate-pulse-ring, .text-shimmer { animation: none !important; }
   .text-shimmer { background: none; color: #f2bb6b; }
 }
+
+/* Google Website Translator: banner/tooltip/highlight লুকানো (lib/ui-language.ts) */
+iframe.goog-te-banner-frame,
+.goog-te-banner-frame,
+body > .skiptranslate,
+iframe.skiptranslate,
+iframe[id$=".container"],
+.skiptranslate > iframe,
+#goog-gt-tt,
+.goog-te-balloon-frame,
+.VIpgJd-ZVi9od-ORHb-OEVmcd,
+.VIpgJd-ZVi9od-aZ2wEe-wOHMyf {
+  display: none !important;
+}
+html,
+body {
+  top: 0 !important;
+  position: static !important;
+}
+.goog-text-highlight {
+  background: none !important;
+  box-shadow: none !important;
+}

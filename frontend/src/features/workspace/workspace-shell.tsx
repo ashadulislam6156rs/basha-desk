@@ -6,6 +6,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { GoogleTranslate } from "@/components/client/google-translate";
+import { LanguageSelect } from "@/components/client/language-select";
 import { ThemeToggle } from "@/components/client/theme-toggle";
 import { BrandLogo } from "@/components/server/brand-logo";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +17,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/common/states";
 import { ApiError } from "@/lib/api/api-error";
 import { cn } from "@/lib/utils";
+import { pick, SOURCE_LANGUAGE } from "@/lib/ui-language";
+import type { AppLocale } from "@/lib/format";
 import { isActive, visibleNav, type NavItem } from "./nav";
 import { useWorkspace } from "./use-workspace";
 
@@ -29,6 +33,8 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   const { profile, user, tenant, membership, permissions, isLoading, error, refetchProfile, logout, isLoggingOut } = useWorkspace();
   const queryClient = useQueryClient();
   const [moreOpen, setMoreOpen] = useState(false);
+  // Shell সবসময় বাংলায় render হয়; English এ Google Translate অনুবাদ করে।
+  const language: AppLocale = SOURCE_LANGUAGE;
 
   const unauthenticated = !isLoading && !profile && error instanceof ApiError && error.status === 401;
   useEffect(() => {
@@ -61,7 +67,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       await logout();
       router.replace("/login");
     } catch {
-      toast.error("লগআউট করা যায়নি", { description: "আবার চেষ্টা করুন।" });
+      toast.error(pick(language, "লগআউট করা যায়নি", "Could not log out"), { description: pick(language, "আবার চেষ্টা করুন।", "Please try again.") });
     }
   }
 
@@ -70,27 +76,28 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       <p className="truncate px-3 text-sm font-semibold">{user?.name}</p>
       <p className="truncate px-3 text-xs text-muted-foreground">{user?.email ?? user?.phone}</p>
       <Button variant="ghost" className="mt-2 w-full justify-start" onClick={handleLogout} disabled={isLoggingOut}>
-        <LogOut aria-hidden="true" /> লগআউট
+        <LogOut aria-hidden="true" /> {pick(language, "লগআউট", "Log out")}
       </Button>
     </div>
   );
 
   return (
     <div className="min-h-screen bg-muted/40">
+      <GoogleTranslate />
       <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 border-r border-sidebar-border bg-sidebar lg:flex lg:flex-col">
         <div className="flex h-16 items-center px-6">
           <Link href="/dashboard" aria-label="ড্যাশবোর্ড">
             <BrandLogo className="w-36" />
           </Link>
         </div>
-        <NavList items={nav} pathname={pathname} />
+        <NavList items={nav} pathname={pathname} language={language} />
         {userBlock}
       </aside>
 
       <div className="lg:pl-64">
         <header className="sticky top-0 z-10 flex h-16 items-center justify-between gap-3 border-b border-border bg-background/95 px-4 backdrop-blur sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
-            <Button variant="ghost" size="icon" className="lg:hidden" aria-label="মেনু খুলুন" onClick={() => setMoreOpen(true)}>
+            <Button variant="ghost" size="icon" className="lg:hidden" aria-label={pick(language, "মেনু খুলুন", "Open menu")} onClick={() => setMoreOpen(true)}>
               <Menu aria-hidden="true" />
             </Button>
             <div className="min-w-0">
@@ -99,8 +106,9 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <LanguageSelect />
             <ThemeToggle />
-            <Badge variant="secondary">{membership?.role.nameBn}</Badge>
+            <Badge variant="secondary">{language === "en" ? membership?.role.nameEn ?? membership?.role.nameBn : membership?.role.nameBn}</Badge>
           </div>
         </header>
 
@@ -109,7 +117,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
 
       {/* মোবাইল bottom-nav */}
       <nav aria-label="নিচের নেভিগেশন" className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
-        {bottom.map(({ label, href, icon: Icon }) => (
+        {bottom.map(({ label, labelEn, href, icon: Icon }) => (
           <Link
             key={href}
             href={href}
@@ -117,12 +125,12 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             className={cn("flex flex-col items-center gap-0.5 py-2 text-[11px]", isActive(pathname, href) ? "font-semibold text-primary" : "text-muted-foreground")}
           >
             <Icon aria-hidden="true" className="size-5" />
-            <span className="truncate">{label}</span>
+            <span className="truncate">{pick(language, label, labelEn)}</span>
           </Link>
         ))}
         <button type="button" onClick={() => setMoreOpen(true)} className="flex flex-col items-center gap-0.5 py-2 text-[11px] text-muted-foreground">
           <MoreHorizontal aria-hidden="true" className="size-5" />
-          আরও
+          {pick(language, "আরও", "More")}
         </button>
       </nav>
 
@@ -133,7 +141,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
               <BrandLogo className="w-32" />
             </SheetTitle>
           </SheetHeader>
-          <NavList items={nav} pathname={pathname} onNavigate={() => setMoreOpen(false)} />
+          <NavList items={nav} pathname={pathname} language={language} onNavigate={() => setMoreOpen(false)} />
           {userBlock}
         </SheetContent>
       </Sheet>
@@ -141,10 +149,10 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   );
 }
 
-function NavList({ items, pathname, onNavigate }: { items: NavItem[]; pathname: string; onNavigate?: () => void }) {
+function NavList({ items, pathname, language, onNavigate }: { items: NavItem[]; pathname: string; language: AppLocale; onNavigate?: () => void }) {
   return (
-    <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="মূল নেভিগেশন">
-      {items.map(({ label, href, icon: Icon }) => {
+    <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label={pick(language, "মূল নেভিগেশন", "Main navigation")}>
+      {items.map(({ label, labelEn, href, icon: Icon }) => {
         const active = isActive(pathname, href);
         return (
           <Link
@@ -158,7 +166,7 @@ function NavList({ items, pathname, onNavigate }: { items: NavItem[]; pathname: 
             )}
           >
             <Icon aria-hidden="true" className="size-5" />
-            {label}
+            <span className="truncate">{pick(language, label, labelEn)}</span>
           </Link>
         );
       })}

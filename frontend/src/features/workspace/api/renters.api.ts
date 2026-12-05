@@ -73,6 +73,11 @@ export async function downloadRenterDocument(renterId: string, documentId: strin
   URL.revokeObjectURL(url);
 }
 
+export async function getRenterDocumentBlob(renterId: string, documentId: string) {
+  const response = await apiClient.get<Blob>(`/renters/${renterId}/documents/${documentId}/download`, { responseType: "blob" });
+  return response.data;
+}
+
 export async function deleteRenterDocument(renterId: string, documentId: string) {
   await apiClient.delete(`/renters/${renterId}/documents/${documentId}`);
 }

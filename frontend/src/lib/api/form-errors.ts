@@ -2,6 +2,7 @@ import type { FieldValues, Path, UseFormSetError } from "react-hook-form";
 import { toast } from "sonner";
 import { ApiError } from "./api-error";
 import { errorMessage } from "./error-messages";
+import { tr } from "@/lib/ui-language";
 
 /**
  * Backend এর ভুল ফর্মে দেখায়:
@@ -33,5 +34,5 @@ export function showFormError<T extends FieldValues>(
       if (matched === error.fields.length) return;
     }
   }
-  toast.error("সংরক্ষণ করা যায়নি", { description: errorMessage(error) });
+  toast.error(tr("সংরক্ষণ করা যায়নি", "Could not save"), { description: errorMessage(error) });
 }

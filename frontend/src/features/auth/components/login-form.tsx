@@ -10,6 +10,7 @@ import { ApiError } from "@/lib/api/api-error";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useT } from "@/lib/ui-language";
 import { useAuth } from "../hooks/use-auth";
 import { loginFormSchema, type LoginFormValues } from "../schemas/login.schema";
 
@@ -17,6 +18,7 @@ const developmentSlug = process.env.NEXT_PUBLIC_DEVELOPMENT_TENANT_SLUG;
 
 export function LoginForm() {
   const router = useRouter();
+  const { t } = useT();
   const { login, isLoggingIn } = useAuth({ loadProfile: false });
   const [showPassword, setShowPassword] = useState(false);
   const form = useForm<LoginFormValues>({
@@ -36,15 +38,15 @@ export function LoginForm() {
       router.replace(next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard");
       router.refresh();
     } catch (error) {
-      const message = error instanceof ApiError ? error.message : "লগইন করা যায়নি। আবার চেষ্টা করুন।";
-      toast.error("লগইন ব্যর্থ হয়েছে", { description: message });
+      const message = error instanceof ApiError ? error.message : t("লগইন করা যায়নি। আবার চেষ্টা করুন।", "Could not log in. Please try again.");
+      toast.error(t("লগইন ব্যর্থ হয়েছে", "Login failed"), { description: message });
     }
   }
 
   return (
     <form className="space-y-5" noValidate onSubmit={form.handleSubmit(onSubmit)}>
       <div className="space-y-2">
-        <Label htmlFor="identifier">ইমেইল বা মোবাইল নম্বর</Label>
+        <Label htmlFor="identifier">{t("ইমেইল বা মোবাইল নম্বর", "Email or mobile number")}</Label>
         <div className="relative">
           <Mail aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -61,8 +63,8 @@ export function LoginForm() {
 
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-4">
-          <Label htmlFor="password">পাসওয়ার্ড</Label>
-          <span className="text-xs text-muted-foreground">সহায়তা প্রয়োজন? Workspace Owner-এর সাথে যোগাযোগ করুন।</span>
+          <Label htmlFor="password">{t("পাসওয়ার্ড", "Password")}</Label>
+          <span className="text-xs text-muted-foreground">{t("সহায়তা প্রয়োজন? Workspace Owner-এর সাথে যোগাযোগ করুন।", "Need help? Contact your Workspace Owner.")}</span>
         </div>
         <div className="relative">
           <LockKeyhole aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -70,14 +72,14 @@ export function LoginForm() {
             id="password"
             type={showPassword ? "text" : "password"}
             autoComplete="current-password"
-            placeholder="আপনার পাসওয়ার্ড"
+            placeholder={t("আপনার পাসওয়ার্ড", "Your password")}
             className="h-11 pl-10 pr-11"
             aria-invalid={Boolean(form.formState.errors.password)}
             {...form.register("password")}
           />
           <button
             type="button"
-            aria-label={showPassword ? "পাসওয়ার্ড লুকান" : "পাসওয়ার্ড দেখুন"}
+            aria-label={showPassword ? t("পাসওয়ার্ড লুকান", "Hide password") : t("পাসওয়ার্ড দেখুন", "Show password")}
             onClick={() => setShowPassword((current) => !current)}
             className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
           >
@@ -88,7 +90,7 @@ export function LoginForm() {
       </div>
 
       <details className="rounded-lg border border-border bg-muted/40 p-3 text-sm">
-        <summary className="cursor-pointer font-medium text-muted-foreground">লোকাল development workspace</summary>
+        <summary className="cursor-pointer font-medium text-muted-foreground">{t("লোকাল development workspace", "Local development workspace")}</summary>
         <div className="mt-3 space-y-2">
           <Label htmlFor="tenantSlug">Workspace slug</Label>
           <Input id="tenantSlug" placeholder="your-workspace" className="h-10" {...form.register("tenantSlug")} />
@@ -98,13 +100,13 @@ export function LoginForm() {
       </details>
 
       <Button type="submit" size="lg" className="h-11 w-full" disabled={isLoggingIn}>
-        {isLoggingIn ? "লগইন হচ্ছে..." : "লগইন করুন"}
+        {isLoggingIn ? t("লগইন হচ্ছে...", "Logging in...") : t("লগইন করুন", "Log in")}
         <LogIn aria-hidden="true" />
       </Button>
 
       <div className="flex items-center justify-center gap-2 text-xs text-muted-foreground">
         <ShieldCheck aria-hidden="true" className="size-4 text-primary" />
-        <span>আপনার তথ্য নিরাপদ ও এনক্রিপ্টেড থাকে</span>
+        <span>{t("আপনার তথ্য নিরাপদ ও এনক্রিপ্টেড থাকে", "Your information is kept secure and encrypted")}</span>
       </div>
     </form>
   );

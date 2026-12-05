@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspace } from "@/features/workspace/use-workspace";
 import { useListParams } from "@/hooks/use-list-params";
+import { useT } from "@/lib/ui-language";
 import { queryKeys } from "@/lib/query/query-keys";
 import { cn } from "@/lib/utils";
 import { listProperties, type PropertyListItem } from "../api/properties.api";
@@ -20,14 +21,15 @@ import { OccupancyBar } from "./occupancy-bar";
 import { PropertyFormDialog } from "./property-form-dialog";
 
 const STATUS_FILTERS = [
-  { value: undefined, label: "চালু" },
-  { value: "archived", label: "আর্কাইভ" },
-  { value: "all", label: "সব" },
+  { value: undefined, label: ["চালু", "Active"] },
+  { value: "archived", label: ["আর্কাইভ", "Archived"] },
+  { value: "all", label: ["সব", "All"] },
 ] as const;
 
 /** সম্পত্তির তালিকা (AppFlow §4.2): কার্ড গ্রিড, প্রতিটায় ইউনিটের অবস্থা */
 export function PropertyList() {
   const router = useRouter();
+  const { t } = useT();
   const { can } = useWorkspace();
   const [creating, setCreating] = useState(false);
   const list = useListParams({ sort: "name", order: "asc", pageSize: 12 }, [
@@ -42,15 +44,15 @@ export function PropertyList() {
   const filtered = Boolean(list.params.search || list.params.status);
   const addButton = can("property.create") && (
     <Button onClick={() => setCreating(true)}>
-      <Plus aria-hidden="true" /> নতুন সম্পত্তি
+      <Plus aria-hidden="true" /> {t("নতুন সম্পত্তি", "New property")}
     </Button>
   );
 
   return (
     <>
       <PageHeader
-        title="সম্পত্তি"
-        description="আপনার বাড়ি, মার্কেট ও কমপ্লেক্স"
+        title={t("সম্পত্তি", "Properties")}
+        description={t("আপনার বাড়ি, মার্কেট ও কমপ্লেক্স", "Your houses, markets and complexes")}
         actions={addButton}
       />
 
@@ -58,13 +60,13 @@ export function PropertyList() {
         <div
           className="flex flex-wrap gap-1.5"
           role="group"
-          aria-label="অবস্থা অনুযায়ী ফিল্টার"
+          aria-label={t("অবস্থা অনুযায়ী ফিল্টার", "Filter by status")}
         >
           {STATUS_FILTERS.map((f) => {
             const active = list.params.status === f.value;
             return (
               <button
-                key={f.label}
+                key={f.label[0]}
                 type="button"
                 aria-pressed={active}
                 onClick={() => list.update({ status: f.value })}
@@ -75,7 +77,7 @@ export function PropertyList() {
                     : "border-border bg-background hover:bg-muted",
                 )}
               >
-                {f.label}
+                {t(f.label[0], f.label[1])}
               </button>
             );
           })}
@@ -83,7 +85,7 @@ export function PropertyList() {
         <SearchInput
           value={list.params.search}
           onChange={(search) => list.update({ search })}
-          placeholder="নাম, কোড বা ঠিকানা…"
+          placeholder={t("নাম, কোড বা ঠিকানা…", "Name, code or address…")}
         />
       </div>
 
@@ -101,14 +103,14 @@ export function PropertyList() {
         <div className="rounded-xl border border-dashed border-border bg-card">
           {filtered ? (
             <EmptyState
-              title="এই ফিল্টারে কোনো সম্পত্তি নেই"
-              description="খোঁজার লেখা বা ফিল্টার বদলে দেখুন।"
+              title={t("এই ফিল্টারে কোনো সম্পত্তি নেই", "No properties match this filter")}
+              description={t("খোঁজার লেখা বা ফিল্টার বদলে দেখুন।", "Try changing your search or filter.")}
             />
           ) : (
             <EmptyState
               icon={Building2}
-              title="এখনো কোনো সম্পত্তি নেই"
-              description="প্রথম সম্পত্তি যোগ করুন, তারপর এর ভেতরে বিল্ডিং, তলা ও ইউনিট সাজান।"
+              title={t("এখনো কোনো সম্পত্তি নেই", "No properties yet")}
+              description={t("প্রথম সম্পত্তি যোগ করুন, তারপর এর ভেতরে বিল্ডিং, তলা ও ইউনিট সাজান।", "Add your first property, then set up its buildings, floors and units.")}
               action={addButton}
             />
           )}
@@ -145,6 +147,7 @@ export function PropertyList() {
 }
 
 function PropertyCard({ property: p }: { property: PropertyListItem }) {
+  const { t } = useT();
   const place = [p.upazila, p.district].filter(Boolean).join(", ");
   return (
     <article className="group relative flex h-full flex-col gap-4 rounded-xl border border-border bg-card p-5 transition-shadow hover:shadow-md focus-within:ring-3 focus-within:ring-ring/50">
@@ -175,7 +178,7 @@ function PropertyCard({ property: p }: { property: PropertyListItem }) {
           )}
           {p.isArchived && (
             <span className="inline-flex items-center gap-1 rounded-full bg-status-neutral-bg px-2 py-0.5 text-xs text-status-neutral-fg">
-              <Archive aria-hidden="true" className="size-3" /> আর্কাইভ
+              <Archive aria-hidden="true" className="size-3" /> {t("আর্কাইভ", "Archived")}
             </span>
           )}
         </div>

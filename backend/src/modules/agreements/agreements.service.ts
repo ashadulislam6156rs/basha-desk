@@ -568,10 +568,30 @@ export async function updateChargeType(
 ) {
   const before = await tx.chargeType.findFirst({ where: { id, tenantId: actor.tenantId } });
   if (!before) throw new AppError(404, "ERR_CHARGE_TYPE_NOT_FOUND", "Not Found", "Charge type not found.");
+  if (before.code === "RENT" && input.isActive === false) {
+    throw new AppError(409, "ERR_CHARGE_TYPE_REQUIRED", "Conflict", "The built-in RENT charge type is required for invoice generation and cannot be deactivated.");
+  }
   const after = await tx.chargeType.update({ where: { id }, data: input });
   await writeAudit(tx, actor, "charge_type.update", "charge_type", id, {
     before: { nameEn: before.nameEn, isActive: before.isActive },
     after: { nameEn: after.nameEn, isActive: after.isActive },
   });
   return after;
+}
+
+export async function deleteChargeType(tx: Tx, actor: TenantActor, id: string) {
+  const chargeType = await tx.chargeType.findFirst({ where: { id, tenantId: actor.tenantId } });
+  if (!chargeType) throw new AppError(404, "ERR_CHARGE_TYPE_NOT_FOUND", "Not Found", "Charge type not found.");
+  if (["RENT", "PARKING", "ELECTRICITY", "GAS", "LATE_FEE", "OTHER", "SERVICE_CHARGE", "WATER"].includes(chargeType.code)) {
+    throw new AppError(409, "ERR_CHARGE_TYPE_SYSTEM", "Conflict", "Built-in charge types cannot be deleted.");
+  }
+  const [agreements, invoices] = await Promise.all([
+    tx.agreementCharge.count({ where: { tenantId: actor.tenantId, chargeTypeId: id } }),
+    tx.invoiceLine.count({ where: { tenantId: actor.tenantId, chargeTypeId: id } }),
+  ]);
+  if (agreements || invoices) {
+    throw new AppError(409, "ERR_CHARGE_TYPE_IN_USE", "Conflict", "This charge type has agreement or invoice history. Deactivate it to keep the history intact.");
+  }
+  await tx.chargeType.delete({ where: { id } });
+  await writeAudit(tx, actor, "charge_type.delete", "charge_type", id, { before: { code: chargeType.code, nameBn: chargeType.nameBn } });
 }
