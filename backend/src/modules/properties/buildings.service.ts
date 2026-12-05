@@ -5,7 +5,7 @@ import { AppError } from "../../common/app-error.js";
 import { writeAudit } from "../../common/audit.js";
 import { canAccessProperty, type TenantActor } from "../../common/tenant-actor.js";
 import { findScopedProperty } from "./properties.service.js";
-import type { BuildingCreateInput, BuildingUpdateInput, FloorCreateInput, FloorUpdateInput } from "./buildings.validation.js";
+import type { BuildingCreateInput, BuildingUpdateInput, FloorCreateInput, FloorSetupInput, FloorUpdateInput } from "./buildings.validation.js";
 
 type Tx = Prisma.TransactionClient;
 
@@ -40,6 +40,54 @@ async function findScopedFloor(tx: Tx, actor: TenantActor, floorId: string) {
     throw new AppError(404, "ERR_FLOOR_NOT_FOUND", "Not Found", "Floor not found.");
   }
   return floor;
+}
+
+/**
+ * এক সম্পত্তি = এক ভবন: সম্পত্তির মূল building (প্রথম জীবিতটি) ফেরত দেয়, না থাকলে সম্পত্তির নামেই তৈরি করে।
+ * একই জমিতে আলাদা ভবন হলে সেটা আলাদা সম্পত্তি হিসেবে বানানো হয়।
+ */
+export async function ensurePrimaryBuilding(tx: Tx, actor: TenantActor, property: { id: string; name: string }) {
+  const existing = await tx.building.findFirst({
+    where: { tenantId: actor.tenantId, propertyId: property.id, deletedAt: null },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, propertyId: true, name: true, floorsCount: true },
+  });
+  if (existing) return existing;
+  const building = await tx.building.create({
+    data: { tenantId: actor.tenantId, propertyId: property.id, name: property.name },
+    select: { id: true, propertyId: true, name: true, floorsCount: true },
+  });
+  await writeAudit(tx, actor, "building.create", "building", building.id, {
+    after: { propertyId: building.propertyId, name: building.name, primary: true },
+  });
+  return building;
+}
+
+/**
+ * একবারে তলা সাজানো: উপরের ১..N তলা, নিচতলা (০), বেসমেন্ট (-১..-M)।
+ * আগে থেকে থাকা তলা অপরিবর্তিত থাকে (skipDuplicates), তাই বারবার চালানো নিরাপদ।
+ */
+export async function setupFloors(tx: Tx, actor: TenantActor, input: FloorSetupInput) {
+  const property = await assertPropertyEditable(tx, actor, input.propertyId);
+  const building = await ensurePrimaryBuilding(tx, actor, property);
+  const levels = [
+    ...Array.from({ length: input.floorsAbove }, (_, i) => i + 1),
+    ...(input.ground ? [0] : []),
+    ...Array.from({ length: input.basements }, (_, i) => -(i + 1)),
+  ];
+  const created = levels.length
+    ? await tx.floor.createMany({
+        data: levels.map((level) => ({ tenantId: actor.tenantId, buildingId: building.id, level, label: null })),
+        skipDuplicates: true,
+      })
+    : { count: 0 };
+  if (input.floorsAbove > (building.floorsCount ?? 0)) {
+    await tx.building.update({ where: { id: building.id }, data: { floorsCount: input.floorsAbove } });
+  }
+  await writeAudit(tx, actor, "floor.setup", "building", building.id, {
+    after: { floorsAbove: input.floorsAbove, ground: input.ground, basements: input.basements, created: created.count },
+  });
+  return { buildingId: building.id, created: created.count };
 }
 
 export async function createBuilding(tx: Tx, actor: TenantActor, input: BuildingCreateInput) {

@@ -4,6 +4,7 @@ import { LogOut, Menu, MoreHorizontal } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ThemeToggle } from "@/components/client/theme-toggle";
 import { BrandLogo } from "@/components/server/brand-logo";
@@ -26,12 +27,22 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { profile, user, tenant, membership, permissions, isLoading, error, refetchProfile, logout, isLoggingOut } = useWorkspace();
+  const queryClient = useQueryClient();
   const [moreOpen, setMoreOpen] = useState(false);
 
   const unauthenticated = !isLoading && !profile && error instanceof ApiError && error.status === 401;
   useEffect(() => {
     if (unauthenticated) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
   }, [unauthenticated, router, pathname]);
+
+  useEffect(() => {
+    const expire = () => {
+      queryClient.clear();
+      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    };
+    window.addEventListener("basha:session-expired", expire);
+    return () => window.removeEventListener("basha:session-expired", expire);
+  }, [pathname, queryClient, router]);
 
   if (isLoading || unauthenticated) return <ShellSkeleton />;
   if (!profile) {

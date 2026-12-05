@@ -101,20 +101,18 @@ export const restoreProperty = (id: string) =>
 export const deleteProperty = (id: string) =>
   done(apiClient.delete(`/properties/${id}`));
 
-// ── Building / Floor ──
+// ── Floor (এক সম্পত্তি = এক ভবন; building backend নিজে সামলায়) ──
 
-export const createBuilding = (input: {
+/** সম্পত্তির মূল ভবনে একবারে তলা সাজানো; আগে থেকে থাকা তলা অপরিবর্তিত থাকে */
+export const setupFloors = (input: {
   propertyId: string;
-  name: string;
-  floorsCount: number | null;
-  autoCreateFloors: boolean;
-}) => done(apiClient.post("/buildings", input));
-export const updateBuilding = (
-  id: string,
-  input: { name: string; floorsCount: number | null },
-) => done(apiClient.patch(`/buildings/${id}`, input));
-export const deleteBuilding = (id: string) =>
-  done(apiClient.delete(`/buildings/${id}`));
+  floorsAbove: number;
+  ground: boolean;
+  basements: number;
+}) =>
+  apiClient
+    .post<{ buildingId: string; created: number }>("/floors/setup", input)
+    .then((r) => r.data);
 
 export const createFloor = (input: {
   buildingId: string;

@@ -1,4 +1,5 @@
 import { apiClient } from "@/lib/api/axios-instance";
+import { resetSessionExpiry } from "@/lib/api/session-expired";
 
 export type PlatformUser = {
   id: string;
@@ -12,6 +13,7 @@ type Credentials = { email: string; password: string };
 
 export async function platformLogin(input: Credentials) {
   const response = await apiClient.post<{ user: PlatformUser }>("/platform/auth/login", input);
+  resetSessionExpiry();
   return response.data.user;
 }
 

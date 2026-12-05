@@ -3,8 +3,8 @@ import { z } from "zod";
 import { tenantHandler } from "../../common/tenant-handler.js";
 import { resolveTenantContext } from "../../middleware/tenant-context.js";
 import { requireTenantPermission, requireTenantSession, requireTrustedOrigin } from "../auth/auth.middleware.js";
-import { createBuilding, createFloor, deleteBuilding, deleteFloor, updateBuilding, updateFloor } from "./buildings.service.js";
-import { buildingCreateSchema, buildingUpdateSchema, floorCreateSchema, floorUpdateSchema } from "./buildings.validation.js";
+import { createBuilding, createFloor, deleteBuilding, deleteFloor, setupFloors, updateBuilding, updateFloor } from "./buildings.service.js";
+import { buildingCreateSchema, buildingUpdateSchema, floorCreateSchema, floorSetupSchema, floorUpdateSchema } from "./buildings.validation.js";
 
 // /api/v1/buildings ও /api/v1/floors। তালিকা/ট্রি: GET /api/v1/properties/:id (buildings + floors সহ)।
 // আলাদা permission নেই: property.edit দিয়ে কাঠামো বদলানো।
@@ -38,6 +38,11 @@ buildingsRouter.patch(
 buildingsRouter.delete("/:id", ...edit, tenantHandler((req, tx, actor) => deleteBuilding(tx, actor, id(req))));
 
 export const floorsRouter = base();
+floorsRouter.post(
+  "/setup",
+  ...edit,
+  tenantHandler((req, tx, actor) => setupFloors(tx, actor, floorSetupSchema.parse(req.body)), { status: 201 }),
+);
 floorsRouter.post(
   "/",
   ...edit,

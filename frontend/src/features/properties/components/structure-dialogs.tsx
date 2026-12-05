@@ -17,12 +17,11 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { showFormError } from "@/lib/api/form-errors";
-import { toLatinDigits } from "@/lib/format";
+import { formatNumber, toLatinDigits } from "@/lib/format";
 import { queryKeys } from "@/lib/query/query-keys";
 import {
-  createBuilding,
   createFloor,
-  updateBuilding,
+  setupFloors,
   updateFloor,
   type Building,
   type Floor,
@@ -58,38 +57,43 @@ function useSaved(propertyId: string, message: string, close: () => void) {
   };
 }
 
-// ── Building ──
+// ── তলা setup (এক সম্পত্তি = এক ভবন) ──
 
-const buildingSchema = z
+const setupSchema = z
   .object({
-    name: z.string().trim().min(1, "নাম দিন").max(80),
-    floorsCount: intText(1, 200, true),
-    autoCreateFloors: z.boolean(),
+    floorsAbove: intText(0, 200, false),
+    ground: z.boolean(),
+    basements: intText(0, 10, false),
   })
-  .refine((v) => !v.autoCreateFloors || v.floorsCount !== "", {
-    message: "তলা বানাতে তলার সংখ্যা দিন",
-    path: ["floorsCount"],
+  .refine((v) => toInt(v.floorsAbove)! > 0 || v.ground || toInt(v.basements)! > 0, {
+    message: "অন্তত একটি তলা দিন",
+    path: ["floorsAbove"],
   });
-type BuildingValues = z.infer<typeof buildingSchema>;
+type SetupValues = z.infer<typeof setupSchema>;
 
-export function BuildingDialog({
+export function FloorSetupDialog({
   open,
   onOpenChange,
   propertyId,
-  building,
+  floorsAbove,
+  hasGround,
+  basements,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   propertyId: string;
-  building?: Building;
+  /** বর্তমান কাঠামো, form এ আগে থেকে বসানোর জন্য */
+  floorsAbove: number;
+  hasGround: boolean;
+  basements: number;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         {open && (
-          <BuildingForm
+          <FloorSetupForm
             propertyId={propertyId}
-            building={building}
+            initial={{ floorsAbove, hasGround, basements }}
             close={() => onOpenChange(false)}
           />
         )}
@@ -98,123 +102,89 @@ export function BuildingDialog({
   );
 }
 
-function BuildingForm({
+function FloorSetupForm({
   propertyId,
-  building,
+  initial,
   close,
 }: {
   propertyId: string;
-  building?: Building;
+  initial: { floorsAbove: number; hasGround: boolean; basements: number };
   close: () => void;
 }) {
-  const form = useForm<BuildingValues>({
-    resolver: zodResolver(buildingSchema),
+  const fresh = initial.floorsAbove === 0 && !initial.hasGround && initial.basements === 0;
+  const form = useForm<SetupValues>({
+    resolver: zodResolver(setupSchema),
     defaultValues: {
-      name: building?.name ?? "",
-      floorsCount: building?.floorsCount?.toString() ?? "",
-      autoCreateFloors: !building,
+      floorsAbove: fresh ? "" : String(initial.floorsAbove),
+      ground: fresh ? true : initial.hasGround,
+      basements: String(initial.basements),
     },
   });
   const { errors } = form.formState;
-  const auto = useWatch({ control: form.control, name: "autoCreateFloors" });
-  const onSaved = useSaved(
-    propertyId,
-    building ? "বিল্ডিং সংরক্ষণ হয়েছে" : "বিল্ডিং যোগ হয়েছে",
-    close,
-  );
+  const [above, ground, basements] = useWatch({ control: form.control, name: ["floorsAbove", "ground", "basements"] });
+  const queryClient = useQueryClient();
 
   const mutation = useMutation({
-    mutationFn: (v: BuildingValues) =>
-      building
-        ? updateBuilding(building.id, {
-            name: v.name.trim(),
-            floorsCount: toInt(v.floorsCount),
-          })
-        : createBuilding({
-            propertyId,
-            name: v.name.trim(),
-            floorsCount: toInt(v.floorsCount),
-            autoCreateFloors: v.autoCreateFloors,
-          }),
-    onSuccess: onSaved,
-    onError: (e) =>
-      showFormError(e, form.setError, ["name", "floorsCount"], {
-        ERR_BUILDING_NAME_TAKEN: "name",
+    mutationFn: (v: SetupValues) =>
+      setupFloors({
+        propertyId,
+        floorsAbove: toInt(v.floorsAbove)!,
+        ground: v.ground,
+        basements: toInt(v.basements)!,
       }),
+    onSuccess: async (result) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.properties.detail(propertyId) }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.properties.all }),
+      ]);
+      toast.success(result.created ? `${formatNumber(result.created)}টি তলা যোগ হয়েছে` : "নতুন কোনো তলা লাগেনি, সব আগে থেকেই আছে");
+      close();
+    },
+    onError: (e) => showFormError(e, form.setError, ["floorsAbove", "basements"]),
   });
 
+  const n = (v: string) => {
+    const x = Number(toLatinDigits(v.trim()));
+    return Number.isInteger(x) && x > 0 ? x : 0;
+  };
+  const summary = [
+    n(above) && `১–${formatNumber(n(above))} তলা`,
+    ground && "নিচতলা",
+    n(basements) && `${formatNumber(n(basements))}টি বেসমেন্ট`,
+  ].filter(Boolean);
+
   return (
-    <form
-      noValidate
-      onSubmit={form.handleSubmit((v) => mutation.mutate(v))}
-      className="space-y-5"
-    >
+    <form noValidate onSubmit={form.handleSubmit((v) => mutation.mutate(v))} className="space-y-5">
       <DialogHeader>
-        <DialogTitle>
-          {building ? "বিল্ডিং সম্পাদনা" : "নতুন বিল্ডিং"}
-        </DialogTitle>
+        <DialogTitle>তলা সাজান</DialogTitle>
         <DialogDescription>
-          একটাই বাড়ি হলে একটা বিল্ডিং দিন; কমপ্লেক্সে একাধিক (যেমন ব্লক A, ব্লক
-          B)।
+          ভবনে কয়টা তলা আছে দিন; সব তলা একবারে তৈরি হবে। আগে থেকে থাকা তলা ও তার জায়গা অপরিবর্তিত থাকবে।
         </DialogDescription>
       </DialogHeader>
-      <FormField
-        id="building-name"
-        label="নাম"
-        required
-        error={errors.name?.message}
-      >
-        <Input
-          placeholder="যেমন: মূল ভবন, ব্লক A"
-          autoFocus
-          {...fieldA11y("building-name", errors.name?.message)}
-          {...form.register("name")}
-        />
-      </FormField>
-      <FormField
-        id="building-floors"
-        label="তলার সংখ্যা"
-        error={errors.floorsCount?.message}
-      >
-        <Input
-          inputMode="numeric"
-          placeholder="৬"
-          {...fieldA11y("building-floors", errors.floorsCount?.message)}
-          {...form.register("floorsCount")}
-        />
-      </FormField>
-      {!building && (
-        <label className="flex items-start gap-2.5 rounded-lg border border-border p-3 text-sm">
-          <input
-            type="checkbox"
-            className="mt-0.5 size-4 accent-primary"
-            {...form.register("autoCreateFloors")}
-          />
-          <span>
-            <span className="font-medium">তলাগুলোও তৈরি করুন</span>
-            <span className="block text-muted-foreground">
-              {auto
-                ? "১ তলা থেকে শুরু করে প্রতিটি তলা নিজে থেকে যোগ হবে; নিচতলা (০) বা বেসমেন্ট লাগলে পরে যোগ করুন।"
-                : "তলা পরে একটা একটা করে যোগ করবেন।"}
-            </span>
-          </span>
-        </label>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField id="setup-above" label="উপরের তলা" required error={errors.floorsAbove?.message} hint="নিচতলা বাদে, যেমন ৯">
+          <Input inputMode="numeric" autoFocus placeholder="৯" {...fieldA11y("setup-above", errors.floorsAbove?.message)} {...form.register("floorsAbove")} />
+        </FormField>
+        <FormField id="setup-basements" label="বেসমেন্ট" error={errors.basements?.message} hint="না থাকলে ০">
+          <Input inputMode="numeric" placeholder="০" {...fieldA11y("setup-basements", errors.basements?.message)} {...form.register("basements")} />
+        </FormField>
+      </div>
+      <label className="flex items-start gap-2.5 rounded-lg border border-border p-3 text-sm">
+        <input type="checkbox" className="mt-0.5 size-4 accent-primary" {...form.register("ground")} />
+        <span>
+          <span className="font-medium">নিচতলা (Ground floor) আছে</span>
+          <span className="block text-muted-foreground">দোকান, পার্কিং বা গার্ড রুম থাকলে টিক দিন।</span>
+        </span>
+      </label>
+      {summary.length > 0 && (
+        <p className="rounded-lg bg-muted px-3 py-2 text-sm text-muted-foreground">তৈরি হবে: {summary.join(" + ")}</p>
       )}
       <DialogFooter>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={close}
-          disabled={mutation.isPending}
-        >
+        <Button type="button" variant="outline" onClick={close} disabled={mutation.isPending}>
           বাতিল
         </Button>
         <Button type="submit" disabled={mutation.isPending}>
-          {mutation.isPending
-            ? "সংরক্ষণ হচ্ছে…"
-            : building
-              ? "সংরক্ষণ করুন"
-              : "যোগ করুন"}
+          {mutation.isPending ? "তৈরি হচ্ছে…" : "তলা তৈরি করুন"}
         </Button>
       </DialogFooter>
     </form>
@@ -309,7 +279,9 @@ function FloorForm({
     >
       <DialogHeader>
         <DialogTitle>{floor ? "তলা সম্পাদনা" : "নতুন তলা"}</DialogTitle>
-        <DialogDescription>{building.name}</DialogDescription>
+        <DialogDescription>
+          ০ = নিচতলা, ১ = ১ তলা, -১ = বেসমেন্ট ১। ছাদ বা মেজানাইনের মতো আলাদা তলাও এখানে যোগ করুন।
+        </DialogDescription>
       </DialogHeader>
       <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">
         <FormField

@@ -68,7 +68,7 @@ export function SpaceSheet({ space, onOpenChange }: { space: Space | null; onOpe
 
   const editable = s && !s.isArchived && !s.property.isArchived;
   const actions = s && editable && can("space.edit") ? (Object.keys(SPACE_ACTIONS) as SpaceAction[]).filter((a) => SPACE_ACTIONS[a].from.includes(s.status)) : [];
-  const attributes = s ? Object.entries(s.attributes ?? {}).filter(([, v]) => v !== null && v !== "") : [];
+  const attributes = s ? Object.entries(s.attributes ?? {}).filter(([key, v]) => key !== "shopName" && key !== "spaceName" && v !== null && v !== "") : [];
 
   return (
     <>
@@ -101,6 +101,8 @@ export function SpaceSheet({ space, onOpenChange }: { space: Space | null; onOpe
                   <Item label="বিল্ডিং">{s.building?.name ?? "—"}</Item>
                   <Item label="তলা">{floorName(s.floor) ?? "—"}</Item>
                   <Item label="আয়তন">{s.areaSqft ? `${formatNumber(Number(s.areaSqft), locale)} বর্গফুট` : "—"}</Item>
+                  {s.type === "SHOP" && typeof s.attributes.shopName === "string" && <Item label="দোকানের নাম">{s.attributes.shopName}</Item>}
+                  {s.type === "OTHER" && typeof s.attributes.spaceName === "string" && <Item label="জায়গার নাম">{s.attributes.spaceName}</Item>}
                   <Item label="শেষ বদল">{formatDateTime(s.updatedAt, locale)}</Item>
                   {attributes.map(([k, v]) => (
                     <Item key={k} label={k}>

@@ -17,7 +17,8 @@ export const SPACE_TYPE_LABEL: Record<SpaceType, string> = {
   SEAT: "সিট",
   OTHER: "অন্যান্য",
 };
-export const spaceLabel = (space: Pick<Space, "type" | "spaceTypeTemplate">) => space.spaceTypeTemplate?.nameBn || SPACE_TYPE_LABEL[space.type];
+export const spaceLabel = (space: Pick<Space, "type" | "spaceTypeTemplate"> & Partial<Pick<Space, "attributes">>) =>
+  (space.type === "OTHER" && typeof space.attributes?.spaceName === "string" ? space.attributes.spaceName : null) || space.spaceTypeTemplate?.nameBn || SPACE_TYPE_LABEL[space.type];
 
 /** backend এর SPACE_TRANSITIONS এর manual অংশ: কোন status থেকে কোন বোতাম দেখাবে */
 export const SPACE_ACTIONS: Record<SpaceAction, { from: SpaceStatus[]; label: string; confirm: string }> = {
@@ -65,7 +66,7 @@ export async function updateSpaceTypeTemplate(id: string, input: Partial<Pick<Sp
   return response.data.data;
 }
 
-export async function bulkCreateSpaces(input: { propertyId: string; buildingId: string; entries: Array<{ spaceTypeTemplateId: string; floorId: string | null; codePrefix: string; count: number; startNumber: number; padding: number; areaSqft?: number | null; defaultRent?: number; defaultServiceCharge?: number }> }) {
+export async function bulkCreateSpaces(input: { propertyId: string; buildingId: string; entries: Array<{ spaceTypeTemplateId: string; floorId: string | null; codePrefix: string; count: number; startNumber: number; padding: number; suffixMode?: "number" | "letter"; areaSqft?: number | null; defaultRent?: number; defaultServiceCharge?: number; shopName?: string; spaceName?: string }> }) {
   const response = await apiClient.post<DataEnvelope<{ created: number; spaces: Space[] }>>("/spaces/bulk", input);
   return response.data.data;
 }
@@ -79,6 +80,7 @@ export type SpaceInput = {
   areaSqft: number | null;
   defaultRent: number;
   defaultServiceCharge: number;
+  attributes?: Record<string, string | number | boolean | null>;
 };
 
 export async function listSpaces(params: ListParams) {
