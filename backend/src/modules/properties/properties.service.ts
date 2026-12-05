@@ -8,6 +8,7 @@ import { writeAudit } from "../../common/audit.js";
 import { type ListQuery, paginationMeta } from "../../common/list-query.js";
 import { canAccessProperty, scopedPropertyIds, type TenantActor } from "../../common/tenant-actor.js";
 import { assertWithinLimit, countTenantUsage } from "../platform-billing/entitlement.service.js";
+import { ensurePrimaryBuilding } from "./buildings.service.js";
 import type { PropertyCreateInput, PropertyListFilter, PropertyUpdateInput } from "./properties.validation.js";
 
 type Tx = Prisma.TransactionClient;
@@ -155,7 +156,13 @@ export async function createProperty(tx: Tx, actor: TenantActor, input: Property
   }
 
   await writeAudit(tx, actor, "property.create", "property", property.id, { after: auditView(property) });
-  return { ...property, buildings: [], spaceCounts: emptyCounts() };
+  // এক সম্পত্তি = এক ভবন: সম্পত্তির নামেই মূল building, যাতে ব্যবহারকারীকে আলাদা করে building বানাতে না হয়
+  const building = await ensurePrimaryBuilding(tx, actor, property);
+  return {
+    ...property,
+    buildings: [{ id: building.id, name: building.name, floorsCount: building.floorsCount, floorsByBuilding: [] }],
+    spaceCounts: emptyCounts(),
+  };
 }
 
 export async function updateProperty(tx: Tx, actor: TenantActor, propertyId: string, input: PropertyUpdateInput) {
@@ -170,6 +177,12 @@ export async function updateProperty(tx: Tx, actor: TenantActor, propertyId: str
     if (input[key] !== undefined) (data as Record<string, unknown>)[key] = input[key];
   }
   const after = await tx.property.update({ where: { id: propertyId }, data, select: propertySelect });
+
+  // একটাই building থাকলে সেটা সম্পত্তির নাম অনুসরণ করে
+  if (input.name !== undefined && input.name !== before.name) {
+    const buildings = await tx.building.findMany({ where: { tenantId: actor.tenantId, propertyId, ...LIVE }, select: { id: true } });
+    if (buildings.length === 1) await tx.building.update({ where: { id: buildings[0].id }, data: { name: after.name } });
+  }
 
   const changed = Object.keys(data);
   await writeAudit(tx, actor, "property.update", "property", propertyId, {
@@ -235,17 +248,17 @@ export async function restoreProperty(tx: Tx, actor: TenantActor, propertyId: st
  */
 export async function deleteProperty(tx: Tx, actor: TenantActor, propertyId: string) {
   const property = await findScopedProperty(tx, actor, propertyId);
-  const [spaces, buildings] = await Promise.all([
-    tx.space.count({ where: { tenantId: actor.tenantId, propertyId, ...LIVE } }),
-    tx.building.count({ where: { tenantId: actor.tenantId, propertyId, ...LIVE } }),
-  ]);
-  if (spaces > 0 || buildings > 0) {
-    throw new AppError(
-      409,
-      "ERR_PROPERTY_NOT_EMPTY",
-      "Conflict",
-      `The property has ${buildings} building(s) and ${spaces} space(s). Archive it instead.`,
-    );
+  const spaces = await tx.space.count({ where: { tenantId: actor.tenantId, propertyId, ...LIVE } });
+  if (spaces > 0) {
+    throw new AppError(409, "ERR_PROPERTY_NOT_EMPTY", "Conflict", `The property has ${spaces} space(s). Archive it instead.`);
+  }
+  // জায়গা-হীন সম্পত্তি: তার building (নিজে থেকে বানানো মূল ভবন সহ) ও তলাগুলোও যায়
+  const buildingIds = (
+    await tx.building.findMany({ where: { tenantId: actor.tenantId, propertyId, ...LIVE }, select: { id: true } })
+  ).map((b) => b.id);
+  if (buildingIds.length) {
+    await tx.floor.deleteMany({ where: { tenantId: actor.tenantId, buildingId: { in: buildingIds } } });
+    await tx.building.updateMany({ where: { tenantId: actor.tenantId, id: { in: buildingIds } }, data: { deletedAt: new Date() } });
   }
   // code null: soft-deleted সারি যেন একই code আবার ব্যবহারে বাধা না দেয়
   await tx.property.update({ where: { id: propertyId }, data: { deletedAt: new Date(), code: null } });

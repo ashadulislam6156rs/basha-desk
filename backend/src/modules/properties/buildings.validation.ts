@@ -34,6 +34,17 @@ export const floorUpdateSchema = z
   })
   .refine((v) => v.level !== undefined || v.label !== undefined, { message: "At least one field is required." });
 
+// এক সম্পত্তি = এক ভবন: সম্পত্তির মূল building এ একবারে তলা সাজানো
+export const floorSetupSchema = z
+  .object({
+    propertyId: z.string().uuid(),
+    floorsAbove: z.coerce.number().int().min(0).max(200),
+    ground: z.boolean().default(true),
+    basements: z.coerce.number().int().min(0).max(10),
+  })
+  .refine((v) => v.floorsAbove > 0 || v.ground || v.basements > 0, { message: "Add at least one floor.", path: ["floorsAbove"] });
+
+export type FloorSetupInput = z.infer<typeof floorSetupSchema>;
 export type BuildingCreateInput = z.infer<typeof buildingCreateSchema>;
 export type BuildingUpdateInput = z.infer<typeof buildingUpdateSchema>;
 export type FloorCreateInput = z.infer<typeof floorCreateSchema>;

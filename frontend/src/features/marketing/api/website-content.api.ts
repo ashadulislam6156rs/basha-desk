@@ -1,3 +1,4 @@
+import { cacheLife, cacheTag } from "next/cache";
 import { apiClient } from "@/lib/api/axios-instance";
 
 export type WebsiteSettings = {
@@ -33,9 +34,13 @@ export async function getPublicBlogPost(slug: string) {
 }
 
 export async function fetchPublicWebsiteSettingsServer(): Promise<WebsiteSettings> {
+  "use cache";
+  // Cached so root-layout metadata does not block prerendering (cacheComponents).
+  cacheLife("minutes");
+  cacheTag("website-settings");
   const base = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:4000/api/v1";
   try {
-    const response = await fetch(`${base}/site-content/settings`, { cache: "no-store" });
+    const response = await fetch(`${base}/site-content/settings`);
     if (response.ok) return await response.json() as WebsiteSettings;
   } catch { /* Use source-controlled defaults if API is temporarily unavailable. */ }
   return FALLBACK_WEBSITE_SETTINGS;

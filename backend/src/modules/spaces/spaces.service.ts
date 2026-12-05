@@ -175,12 +175,21 @@ export async function createSpacesBulk(tx: Tx, actor: TenantActor, input: SpaceB
     const placement = await resolvePlacement(tx, actor.tenantId, input.propertyId, input.buildingId, entry.floorId);
     if (placement.buildingId !== input.buildingId) throw new AppError(422, "ERR_PLACEMENT_MISMATCH", "Validation Error", "Floorটি নির্বাচিত building-এর মধ্যে নেই।");
     for (let offset = 0; offset < entry.count; offset += 1) {
-      const code = `${entry.codePrefix}${String(entry.startNumber + offset).padStart(entry.padding, "0")}`;
+      let suffix = String(entry.startNumber + offset).padStart(entry.padding, "0");
+      if (entry.suffixMode === "letter") {
+        let index = entry.startNumber + offset;
+        suffix = "";
+        do {
+          suffix = String.fromCharCode(65 + (index % 26)) + suffix;
+          index = Math.floor(index / 26) - 1;
+        } while (index >= 0);
+      }
+      const code = `${entry.codePrefix}${suffix}`;
       const normalizedCode = code.toLocaleLowerCase();
       if (normalizedCodes.has(normalizedCode)) throw new AppError(422, "ERR_SPACE_CODES_DUPLICATE", "Validation Error", `একই setup-এ code একাধিকবার আছে: ${code}`);
       normalizedCodes.add(normalizedCode);
       codes.push(code);
-      rows.push({ tenantId: actor.tenantId, propertyId: input.propertyId, ...placement, code, type: template.type, spaceTypeTemplateId: template.id, areaSqft: entry.areaSqft ?? null, defaultRent: entry.defaultRent ?? Number(template.defaultRent), defaultServiceCharge: entry.defaultServiceCharge ?? Number(template.defaultServiceCharge), attributes: {} });
+      rows.push({ tenantId: actor.tenantId, propertyId: input.propertyId, ...placement, code, type: template.type, spaceTypeTemplateId: template.id, areaSqft: entry.areaSqft ?? null, defaultRent: entry.defaultRent ?? Number(template.defaultRent), defaultServiceCharge: entry.defaultServiceCharge ?? Number(template.defaultServiceCharge), attributes: { ...(entry.shopName ? { shopName: entry.shopName } : {}), ...(entry.spaceName ? { spaceName: entry.spaceName } : {}) } });
     }
   }
   await tx.space.createMany({ data: rows });

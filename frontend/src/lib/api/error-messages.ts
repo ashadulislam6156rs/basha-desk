@@ -2,7 +2,7 @@ import { ApiError } from "./api-error";
 
 // Backend error code → ব্যবহারকারীর বোঝার মতো বাংলা বার্তা। না থাকলে backend এর detail।
 const MESSAGES: Record<string, string> = {
-  ERR_UNAUTHENTICATED: "আপনার session শেষ হয়েছে। আবার লগইন করুন।",
+  ERR_UNAUTHENTICATED: "আপনার session নেই বা মেয়াদ শেষ হয়েছে। আবার লগইন করে এই কাজটি করুন।",
   ERR_FORBIDDEN: "এই কাজের অনুমতি আপনার নেই।",
   ERR_CSRF:
     "নিরাপত্তা যাচাই ব্যর্থ হয়েছে। পেজটি রিফ্রেশ করে আবার চেষ্টা করুন।",

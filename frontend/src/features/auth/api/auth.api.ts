@@ -3,6 +3,7 @@ import {
   clearDevelopmentTenantSlug,
   persistDevelopmentTenantSlug,
 } from "@/lib/api/axios-instance";
+import { resetSessionExpiry } from "@/lib/api/session-expired";
 import type { LoginRequest, ProfileUpdateInput, TenantProfile } from "../types/auth.types";
 
 type DataEnvelope<T> = { data: T };
@@ -17,6 +18,7 @@ export async function login({ tenantSlug, ...input }: LoginRequest) {
     headers: tenantSlug ? { "X-Tenant-Slug": tenantSlug } : undefined,
   });
   persistDevelopmentTenantSlug(tenantSlug);
+  resetSessionExpiry();
   return response.data.data;
 }
 

@@ -3,6 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useForm, useWatch } from "react-hook-form";
+import { useEffect } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { FormField, NativeSelect, fieldA11y } from "@/components/common/form-field";
@@ -13,7 +14,7 @@ import { getProperty, listProperties } from "@/features/properties/api/propertie
 import { showFormError } from "@/lib/api/form-errors";
 import { toLatinDigits } from "@/lib/format";
 import { queryKeys } from "@/lib/query/query-keys";
-import { SPACE_TYPES, SPACE_TYPE_LABEL, createSpace, floorName, listSpaceTypeTemplates, updateSpace, type Space, type SpaceInput, type SpaceType } from "../api/spaces.api";
+import { SPACE_TYPES, SPACE_TYPE_LABEL, createSpace, floorName, listSpaceTypeTemplates, listSpaces, updateSpace, type Space, type SpaceInput, type SpaceType } from "../api/spaces.api";
 
 const money = z
   .string()
@@ -29,6 +30,7 @@ const schema = z.object({
     .max(30, "সর্বোচ্চ ৩০ অক্ষর")
     .regex(/^[\p{L}\p{N}][\p{L}\p{M}\p{N} _\-/.#]*$/u, "অক্ষর, অঙ্ক, স্পেস, '-', '_', '/', '.', '#' চলবে"),
   type: z.enum(SPACE_TYPES),
+  spaceName: z.string().trim().max(200).optional(),
   spaceTypeTemplateId: z.string(),
   buildingId: z.string(),
   floorId: z.string(),
@@ -40,11 +42,24 @@ const schema = z.object({
   defaultServiceCharge: money,
 });
 type FormValues = z.infer<typeof schema>;
-const FIELDS = ["propertyId", "code", "type", "spaceTypeTemplateId", "buildingId", "floorId", "areaSqft", "defaultRent", "defaultServiceCharge"] as const;
+const FIELDS = ["propertyId", "code", "type", "spaceTypeTemplateId", "buildingId", "floorId", "areaSqft", "defaultRent", "defaultServiceCharge", "spaceName"] as const;
 
 const amount = (v: string) => (v.trim() === "" ? 0 : Number(toLatinDigits(v.trim()).replace(/,/g, "")));
+const alphaCodeSuffix = (value: number) => {
+  let index = value;
+  let suffix = "";
+  do {
+    suffix = String.fromCharCode(65 + (index % 26)) + suffix;
+    index = Math.floor(index / 26) - 1;
+  } while (index >= 0);
+  return suffix;
+};
+const floorCode = (level: number) => level < 0 ? `B${Math.abs(level)}` : level === 0 ? "G" : String(level);
 
-function toInput(v: FormValues): SpaceInput {
+function toInput(v: FormValues, existingAttributes: Space["attributes"] = {}): SpaceInput {
+  const attributes = { ...existingAttributes };
+  if (v.type === "OTHER" && v.spaceName?.trim()) attributes.spaceName = v.spaceName.trim();
+  else delete attributes.spaceName;
   return {
     code: v.code.trim(),
     type: v.type,
@@ -54,6 +69,7 @@ function toInput(v: FormValues): SpaceInput {
     areaSqft: v.areaSqft.trim() === "" ? null : Number(toLatinDigits(v.areaSqft.trim())),
     defaultRent: amount(v.defaultRent),
     defaultServiceCharge: amount(v.defaultServiceCharge),
+    attributes,
   };
 }
 
@@ -108,6 +124,7 @@ function SpaceForm({
       propertyId: fixedPropertyId ?? "",
       code: space?.code ?? "",
       type: space?.type ?? "FLAT",
+      spaceName: typeof space?.attributes.spaceName === "string" ? space.attributes.spaceName : "",
       spaceTypeTemplateId: space?.spaceTypeTemplateId ?? "",
       buildingId: space?.buildingId ?? preset?.buildingId ?? "",
       floorId: space?.floorId ?? preset?.floorId ?? "",
@@ -117,7 +134,7 @@ function SpaceForm({
     },
   });
   const { errors, dirtyFields } = form.formState;
-  const [propertyId, buildingId] = useWatch({ control: form.control, name: ["propertyId", "buildingId"] });
+  const [propertyId, buildingId, floorId, type, spaceName] = useWatch({ control: form.control, name: ["propertyId", "buildingId", "floorId", "type", "spaceName"] });
 
   // সম্পত্তি বাছাইয়ের তালিকা (শুধু যখন ঠিক করা নেই) আর বাছাই করা সম্পত্তির বিল্ডিং/তলা
   const properties = useQuery({
@@ -132,18 +149,43 @@ function SpaceForm({
     enabled: Boolean(propertyId),
   });
   const buildings = detail.data?.buildings ?? [];
-  const floors = buildings.find((b) => b.id === buildingId)?.floorsByBuilding ?? [];
+  // এক সম্পত্তি = এক ভবন: একটাই building হলে বাছাই লুকানো, তলা সরাসরি সেই ভবনের
+  const singleBuildingId = buildings.length === 1 ? buildings[0].id : "";
+  const effectiveBuildingId = buildingId || singleBuildingId;
+  const floors = buildings.find((b) => b.id === effectiveBuildingId)?.floorsByBuilding ?? [];
+  const selectedFloor = floors.find((floor) => floor.id === floorId);
+  const existingSpaces = useQuery({
+    queryKey: queryKeys.spaces.list({ propertyId, floorId, type, page: 1, pageSize: 100, sort: "code", order: "asc" }),
+    queryFn: () => listSpaces({ propertyId, floorId, type, page: 1, pageSize: 100, sort: "code", order: "asc" }),
+    enabled: !space && Boolean(propertyId && floorId),
+  });
+  useEffect(() => {
+    if (space || !floorId || form.getFieldState("code").isDirty) return;
+    const level = selectedFloor?.level ?? 0;
+    const floorPrefix = floorCode(level);
+    const otherCode = spaceName?.trim().split(/\s+/).map((word) => word[0]).join("").replace(/[^\p{L}\p{N}]/gu, "").toLocaleUpperCase() || "OT";
+    const prefix = type === "FLAT" && level > 0 ? `${level}` : `${floorPrefix}-${type === "SHOP" ? "SP" : type === "PARKING" ? "PR" : type === "ROOM" ? "SR" : type === "FLAT" ? "FL" : type === "SEAT" ? "ST" : type === "OTHER" ? otherCode : type}-`;
+    const used = new Set((existingSpaces.data?.data ?? []).map((item) => item.code.toLocaleLowerCase()));
+    let suggestion = "";
+    for (let index = 0; index < 500; index += 1) {
+      const suffix = type === "FLAT" && level > 0 ? alphaCodeSuffix(index) : String(index + 1).padStart(2, "0");
+      const candidate = `${prefix}${suffix}`;
+      if (!used.has(candidate.toLocaleLowerCase())) { suggestion = candidate; break; }
+    }
+    if (suggestion) form.setValue("code", suggestion, { shouldDirty: false, shouldValidate: true });
+  }, [existingSpaces.data, floorId, form, space, spaceName, type, selectedFloor?.level]);
 
   const mutation = useMutation({
     mutationFn: (v: FormValues) => {
       if (!space) return createSpace({ propertyId: v.propertyId, ...toInput(v) });
       // শুধু বদলানো ঘর পাঠানো; building বদলালে floor ও যায় (backend মিলিয়ে দেখে)
-      const all = toInput(v);
+      const all = toInput(v, space.attributes);
       const changed = Object.fromEntries(
         (Object.keys(all) as (keyof SpaceInput)[])
-          .filter((k) => dirtyFields[k] || ((k === "floorId" || k === "buildingId") && (dirtyFields.buildingId || dirtyFields.floorId)))
+          .filter((k) => (k !== "attributes" && dirtyFields[k]) || ((k === "floorId" || k === "buildingId") && (dirtyFields.buildingId || dirtyFields.floorId)))
           .map((k) => [k, all[k]]),
       );
+      if (dirtyFields.spaceName || (dirtyFields.type && space.type === "OTHER")) changed.attributes = all.attributes;
       return updateSpace(space.id, { version: space.version, ...changed });
     },
     onSuccess: async (saved) => {
@@ -198,17 +240,19 @@ function SpaceForm({
         <FormField id="space-code" label="কোড" required error={errors.code?.message} hint="যেমন: A-3, দোকান ৫">
           <Input autoFocus autoComplete="off" {...field("code")} />
         </FormField>
-        <FormField id="space-template" label="জায়গার ধরন" error={errors.spaceTypeTemplateId?.message} hint="ধরন module থেকে বেছে নিলে default rent prefill হবে।">
+        {space && <FormField id="space-template" label="জায়গার ধরন" error={errors.spaceTypeTemplateId?.message} hint="ধরন module থেকে বেছে নিলে default rent prefill হবে।">
           <NativeSelect value={form.watch("spaceTypeTemplateId")} onChange={(event) => { const selected = typeTemplates.data?.find((item) => item.id === event.target.value); form.setValue("spaceTypeTemplateId", event.target.value, { shouldDirty: true }); if (selected) { form.setValue("type", selected.type, { shouldDirty: true }); form.setValue("defaultRent", String(selected.defaultRent), { shouldDirty: true }); form.setValue("defaultServiceCharge", String(selected.defaultServiceCharge), { shouldDirty: true }); } }}>
             <option value="">Built-in ধরন বাছুন</option>
             {typeTemplates.data?.filter((item) => item.isActive).map((template) => <option key={template.id} value={template.id}>{template.nameBn} / {template.nameEn}</option>)}
           </NativeSelect>
-        </FormField>
+        </FormField>}
         {!form.watch("spaceTypeTemplateId") ? <FormField id="space-type" label="সিস্টেম type" required error={errors.type?.message}><NativeSelect {...field("type")} onChange={(event) => { form.setValue("type", event.target.value as SpaceType, { shouldDirty: true }); form.setValue("spaceTypeTemplateId", "", { shouldDirty: true }); }}>{SPACE_TYPES.map((t: SpaceType) => <option key={t} value={t}>{SPACE_TYPE_LABEL[t]}</option>)}</NativeSelect></FormField> : null}
+        {form.watch("type") === "OTHER" && <FormField id="space-name" label="জায়গার নাম" error={errors.spaceName?.message} hint="যেমন: Store Room"><Input maxLength={200} {...field("spaceName")} /></FormField>}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <FormField id="space-buildingId" label="বিল্ডিং" error={errors.buildingId?.message}>
+        {buildings.length > 1 && (
+        <FormField id="space-buildingId" label="ভবন" error={errors.buildingId?.message}>
           <NativeSelect
             {...field("buildingId")}
             disabled={!propertyId || buildings.length === 0}
@@ -217,7 +261,7 @@ function SpaceForm({
               form.setValue("floorId", "", { shouldDirty: true });
             }}
           >
-            <option value="">{buildings.length ? "কোনোটি নয়" : "বিল্ডিং নেই"}</option>
+            <option value="">কোনোটি নয়</option>
             {buildings.map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}
@@ -225,8 +269,19 @@ function SpaceForm({
             ))}
           </NativeSelect>
         </FormField>
-        <FormField id="space-floorId" label="তলা" error={errors.floorId?.message}>
-          <NativeSelect {...field("floorId")} disabled={floors.length === 0}>
+        )}
+        <FormField id="space-floorId" label="তলা" error={errors.floorId?.message} hint={propertyId && floors.length === 0 ? "আগে সম্পত্তির পাতায় \"তলা সাজান\" দিন" : undefined}>
+          <NativeSelect
+            {...field("floorId")}
+            disabled={floors.length === 0}
+            onChange={(e) => {
+              form.setValue("floorId", e.target.value, { shouldDirty: true });
+              // তলা বাছলে তার ভবনও সাথে যায় (একটাই ভবন হলে সেটা লুকানো থাকে)
+              if (singleBuildingId && buildingId !== singleBuildingId) {
+                form.setValue("buildingId", e.target.value ? singleBuildingId : "", { shouldDirty: true });
+              }
+            }}
+          >
             <option value="">{floors.length ? "কোনোটি নয়" : "—"}</option>
             {floors.map((f) => (
               <option key={f.id} value={f.id}>

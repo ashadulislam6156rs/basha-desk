@@ -1,5 +1,6 @@
 import axios from "axios";
 import { toApiError } from "./api-error";
+import { notifySessionExpired } from "./session-expired";
 
 /**
  * Browser API client. The backend determines tenant and user from host/cookie;
@@ -46,5 +47,9 @@ export function clearDevelopmentTenantSlug() {
 
 apiClient.interceptors.response.use(
   (response) => response,
-  (error: unknown) => Promise.reject(toApiError(error)),
+  (error: unknown) => {
+    const apiError = toApiError(error);
+    if (apiError.code === "ERR_UNAUTHENTICATED") notifySessionExpired(apiError);
+    return Promise.reject(apiError);
+  },
 );

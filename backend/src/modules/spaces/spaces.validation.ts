@@ -46,10 +46,13 @@ const bulkEntry = z.object({
   codePrefix: z.string().trim().min(1).max(20).regex(/^[\p{L}\p{N}][\p{L}\p{M}\p{N}_\-/.#]*$/u),
   count: z.coerce.number().int().min(1).max(200),
   startNumber: z.coerce.number().int().min(0).max(999_999),
+  suffixMode: z.enum(["number", "letter"]).default("number"),
   padding: z.coerce.number().int().min(1).max(6).default(2),
   areaSqft: z.coerce.number().positive().max(1_000_000).nullable().optional(),
   defaultRent: money.optional(),
   defaultServiceCharge: money.optional(),
+  shopName: z.string().trim().max(200).optional(),
+  spaceName: z.string().trim().max(200).optional(),
 });
 
 export const spaceBulkCreateSchema = z.object({

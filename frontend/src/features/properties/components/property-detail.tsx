@@ -42,7 +42,6 @@ import { queryKeys } from "@/lib/query/query-keys";
 import { cn } from "@/lib/utils";
 import {
   archiveProperty,
-  deleteBuilding,
   deleteFloor,
   deleteProperty,
   getProperty,
@@ -54,7 +53,7 @@ import {
 import { OccupancyBar } from "./occupancy-bar";
 import { PropertyFormDialog } from "./property-form-dialog";
 import { InventorySetupDialog } from "./inventory-setup-dialog";
-import { BuildingDialog, FloorDialog } from "./structure-dialogs";
+import { FloorDialog, FloorSetupDialog } from "./structure-dialogs";
 
 const SPACE_PAGE = 100;
 
@@ -70,13 +69,12 @@ const TILE: Record<SpaceStatus, string> = {
 
 type Confirm =
   | { kind: "archive" | "restore" | "delete" }
-  | { kind: "delete-building"; building: BuildingT }
   | { kind: "delete-floor"; floor: Floor; building: BuildingT };
 
 type Dialog =
   | { kind: "edit-property" }
   | { kind: "inventory-setup" }
-  | { kind: "building"; building?: BuildingT }
+  | { kind: "floor-setup" }
   | { kind: "floor"; building: BuildingT; floor?: Floor }
   | { kind: "space"; buildingId?: string; floorId?: string };
 
@@ -110,7 +108,6 @@ export function PropertyDetail() {
       if (c.kind === "archive") return archiveProperty(id);
       if (c.kind === "restore") return restoreProperty(id);
       if (c.kind === "delete") return deleteProperty(id);
-      if (c.kind === "delete-building") return deleteBuilding(c.building.id);
       if (c.kind === "delete-floor") return deleteFloor(c.floor.id);
     },
     onSuccess: async (_d, c) => {
@@ -118,7 +115,6 @@ export function PropertyDetail() {
         archive: "সম্পত্তি আর্কাইভ হয়েছে",
         restore: "সম্পত্তি ফিরিয়ে আনা হয়েছে",
         delete: "সম্পত্তি মুছে ফেলা হয়েছে",
-        "delete-building": "বিল্ডিং মুছে ফেলা হয়েছে",
         "delete-floor": "তলা মুছে ফেলা হয়েছে",
       };
       toast.success(msg[c.kind]);
@@ -168,6 +164,17 @@ export function PropertyDetail() {
   const canAddSpace = editable && can("space.create");
   const list = spaces.data?.data ?? [];
   const truncated = (spaces.data?.meta.total ?? 0) > list.length;
+  // এক সম্পত্তি = এক ভবন; পুরোনো ডেটায় একাধিক building থাকলে শুধু তখন নাম দেখানো হয়
+  const multiBuilding = p.buildings.length > 1;
+  const allFloors = p.buildings.flatMap((b) => b.floorsByBuilding);
+  const primaryLevels = (p.buildings[0]?.floorsByBuilding ?? []).map(
+    (f) => f.level,
+  );
+  const structure = {
+    floorsAbove: Math.max(0, ...primaryLevels),
+    hasGround: primaryLevels.includes(0),
+    basements: Math.max(0, ...primaryLevels.map((l) => -l)),
+  };
 
   return (
     <>
@@ -212,8 +219,8 @@ export function PropertyDetail() {
 
       {p.isArchived && (
         <p className="mb-4 rounded-lg border border-border bg-muted p-3 text-sm text-muted-foreground">
-          সম্পত্তিটি আর্কাইভ করা। ফিরিয়ে না আনা পর্যন্ত এর বিল্ডিং বা জায়গা
-          বদলানো যাবে না।
+          সম্পত্তিটি আর্কাইভ করা। ফিরিয়ে না আনা পর্যন্ত এর তলা বা জায়গা বদলানো
+          যাবে না।
         </p>
       )}
 
@@ -222,27 +229,28 @@ export function PropertyDetail() {
           <OccupancyBar counts={p.spaceCounts} />
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Stat label="বিল্ডিং" value={formatNumber(p.buildings.length)} />
+          <Stat label="তলা" value={formatNumber(allFloors.length)} />
           <Stat
-            label="তলা"
-            value={formatNumber(
-              p.buildings.reduce((n, b) => n + b.floorsByBuilding.length, 0),
-            )}
+            label="ভাড়া দেওয়া"
+            value={formatNumber(p.spaceCounts.OCCUPIED)}
           />
-          <Stat label="খালি জায়গা" value={formatNumber(p.spaceCounts.VACANT)} />
+          <Stat
+            label="খালি জায়গা"
+            value={formatNumber(p.spaceCounts.VACANT)}
+          />
           <Stat label="মোট জায়গা" value={formatNumber(p.spaceCounts.total)} />
         </div>
       </section>
 
       <div className="mb-3 flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold">বিল্ডিং ও ভাড়ার জায়গা</h2>
+        <h2 className="text-lg font-semibold">তলা ও ভাড়ার জায়গা</h2>
         {canEdit && (
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setDialog({ kind: "building" })}
+            onClick={() => setDialog({ kind: "floor-setup" })}
           >
-            <Plus aria-hidden="true" /> বিল্ডিং
+            <Layers aria-hidden="true" /> তলা সাজান
           </Button>
         )}
       </div>
@@ -253,20 +261,20 @@ export function PropertyDetail() {
         </div>
       ) : !spaces.data ? (
         <Skeleton className="h-64 rounded-xl" />
-      ) : p.buildings.length === 0 && list.length === 0 ? (
+      ) : allFloors.length === 0 && list.length === 0 ? (
         <div className="rounded-xl border border-dashed border-border bg-card">
           <EmptyState
             icon={Building}
             title="কাঠামো এখনো সাজানো হয়নি"
-            description="আগে building ও floor যোগ করুন; তারপর বাড়ি, shop, parking slot বা অন্য জায়গা যোগ করুন।"
+            description="আগে ভবনের তলাগুলো সাজান (উপরের তলা, নিচতলা, বেসমেন্ট); তারপর প্রতি তলায় flat, দোকান, parking বা অন্য জায়গা যোগ করুন।"
             action={
               <div className="flex flex-wrap justify-center gap-2">
                 {canEdit && (
                   <Button
                     variant="outline"
-                    onClick={() => setDialog({ kind: "building" })}
+                    onClick={() => setDialog({ kind: "floor-setup" })}
                   >
-                    <Plus aria-hidden="true" /> বিল্ডিং
+                    <Layers aria-hidden="true" /> তলা সাজান
                   </Button>
                 )}
                 {canAddSpace && (
@@ -284,6 +292,7 @@ export function PropertyDetail() {
             <BuildingCard
               key={b.id}
               building={b}
+              showName={multiBuilding}
               spaces={list.filter((s) => s.buildingId === b.id)}
               canEdit={canEdit}
               canAddSpace={canAddSpace}
@@ -295,7 +304,7 @@ export function PropertyDetail() {
           {list.some((s) => !s.buildingId) && (
             <section className="rounded-xl border border-border bg-card p-4">
               <h3 className="mb-3 text-sm font-medium text-muted-foreground">
-                {p.buildings.length ? "বিল্ডিং ছাড়া জায়গা" : "জায়গা"}
+                {allFloors.length ? "তলা ছাড়া জায়গা" : "জায়গা"}
               </h3>
               <SpaceGrid
                 spaces={list.filter((s) => !s.buildingId)}
@@ -322,11 +331,11 @@ export function PropertyDetail() {
         onOpenChange={(o) => !o && setDialog(null)}
         property={p}
       />
-      <BuildingDialog
-        open={dialog?.kind === "building"}
+      <FloorSetupDialog
+        open={dialog?.kind === "floor-setup"}
         onOpenChange={(o) => !o && setDialog(null)}
         propertyId={p.id}
-        building={dialog?.kind === "building" ? dialog.building : undefined}
+        {...structure}
       />
       {dialog?.kind === "floor" && (
         <FloorDialog
@@ -425,6 +434,7 @@ function PropertyMenu({
 
 function BuildingCard({
   building: b,
+  showName,
   spaces,
   canEdit,
   canAddSpace,
@@ -433,6 +443,7 @@ function BuildingCard({
   onConfirm,
 }: {
   building: BuildingT;
+  showName: boolean;
   spaces: Space[];
   canEdit: boolean;
   canAddSpace: boolean;
@@ -449,9 +460,10 @@ function BuildingCard({
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-4 py-3">
         <div className="flex items-center gap-2">
           <Building aria-hidden="true" className="size-4 text-primary" />
-          <h3 className="font-semibold">{b.name}</h3>
+          {showName && <h3 className="font-semibold">{b.name}</h3>}
           <span className="text-sm text-muted-foreground">
-            · {formatNumber(b.floorsByBuilding.length)} তলা ·{" "}
+            {showName && "· "}
+            {formatNumber(b.floorsByBuilding.length)} তলা ·{" "}
             {formatNumber(spaces.length)}টি জায়গা
           </span>
         </div>
@@ -462,25 +474,7 @@ function BuildingCard({
               size="sm"
               onClick={() => onDialog({ kind: "floor", building: b })}
             >
-              <Plus aria-hidden="true" /> তলা
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`${b.name} সম্পাদনা`}
-              onClick={() => onDialog({ kind: "building", building: b })}
-            >
-              <Pencil aria-hidden="true" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`${b.name} মুছুন`}
-              onClick={() =>
-                onConfirm({ kind: "delete-building", building: b })
-              }
-            >
-              <Trash2 aria-hidden="true" />
+              <Plus aria-hidden="true" /> একটি তলা
             </Button>
           </div>
         )}
@@ -639,19 +633,12 @@ function confirmText(c: Confirm | null, p: PropertyDetailT) {
       return {
         title: `${p.name} মুছে ফেলবেন?`,
         description:
-          "শুধু খালি সম্পত্তি (কোনো বিল্ডিং বা ইউনিট নেই) মোছা যায়। ডেটা থাকলে আর্কাইভ করুন।",
-        confirmLabel: "মুছে ফেলুন",
-      };
-    case "delete-building":
-      return {
-        title: `${c.building.name} মুছে ফেলবেন?`,
-        description:
-          "এর তলাগুলোও মুছে যাবে। বিল্ডিংয়ে ইউনিট থাকলে আগে সেগুলো সরাতে হবে।",
+          "শুধু জায়গা-হীন সম্পত্তি মোছা যায়; এর তলাগুলোও মুছে যাবে। জায়গা থাকলে আর্কাইভ করুন।",
         confirmLabel: "মুছে ফেলুন",
       };
     case "delete-floor":
       return {
-        title: `${c.building.name}: ${floorName(c.floor)} মুছে ফেলবেন?`,
+        title: `${floorName(c.floor)} মুছে ফেলবেন?`,
         description: "তলায় ইউনিট থাকলে আগে সেগুলো অন্য তলায় নিতে হবে।",
         confirmLabel: "মুছে ফেলুন",
       };

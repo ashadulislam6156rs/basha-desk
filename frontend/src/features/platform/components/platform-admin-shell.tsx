@@ -4,6 +4,7 @@ import { Building2, CreditCard, Globe2, Home, LayoutDashboard, LifeBuoy, LogOut,
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { BrandLogo } from "@/components/server/brand-logo";
 import { Button } from "@/components/ui/button";
@@ -26,10 +27,20 @@ export function PlatformAdminShell({ children }: Readonly<{ children: ReactNode 
   const pathname = usePathname();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const { user, isLoading, logout } = usePlatformAuth();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     if (!isLoading && !user) router.replace("/platform/login");
   }, [isLoading, router, user]);
+
+  useEffect(() => {
+    const expire = () => {
+      queryClient.removeQueries({ queryKey: ["platform"] });
+      router.replace("/platform/login");
+    };
+    window.addEventListener("basha:session-expired", expire);
+    return () => window.removeEventListener("basha:session-expired", expire);
+  }, [queryClient, router]);
 
   async function handleLogout() {
     try {
@@ -40,9 +51,6 @@ export function PlatformAdminShell({ children }: Readonly<{ children: ReactNode 
       toast.error("লগআউট করা যায়নি", { description: "আবার চেষ্টা করুন।" });
     }
   }
-
-  if (isLoading) return <main className="grid min-h-screen place-items-center bg-muted/40 text-sm text-muted-foreground">Platform session যাচাই হচ্ছে…</main>;
-  if (!user) return null;
 
   const pageTitle = pathname === "/platform" ? "Overview" : navigation.find((item) => item.href === pathname)?.label ?? "Platform";
 
@@ -94,12 +102,10 @@ export function PlatformAdminShell({ children }: Readonly<{ children: ReactNode 
             <div className="min-w-0"><p className="truncate text-xs text-muted-foreground">Platform administration</p><p className="truncate text-sm font-semibold">{pageTitle}</p></div>
           </div>
           <div className="flex items-center gap-3 sm:gap-4">
-            <div className="hidden text-right sm:block"><p className="max-w-48 truncate text-sm font-semibold">{user.name}</p><p className="text-xs text-muted-foreground">{user.role.replaceAll("_", " ")}</p></div>
-            <div aria-hidden="true" className="grid size-9 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{user.name.trim().slice(0, 1).toUpperCase()}</div>
-            <Button variant="outline" size="sm" onClick={handleLogout}><LogOut aria-hidden="true" /> <span className="hidden sm:inline">লগআউট</span></Button>
+            {isLoading ? <span className="text-sm text-muted-foreground">Platform session যাচাই হচ্ছে…</span> : user ? <><div className="hidden text-right sm:block"><p className="max-w-48 truncate text-sm font-semibold">{user.name}</p><p className="text-xs text-muted-foreground">{user.role.replaceAll("_", " ")}</p></div><div aria-hidden="true" className="grid size-9 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{user.name.trim().slice(0, 1).toUpperCase()}</div><Button variant="outline" size="sm" onClick={handleLogout}><LogOut aria-hidden="true" /> <span className="hidden sm:inline">লগআউট</span></Button></> : null}
           </div>
         </header>
-        <main className="mx-auto w-full max-w-[1500px] p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="mx-auto w-full max-w-[1500px] p-4 sm:p-6 lg:p-8">{isLoading ? <div className="grid min-h-64 place-items-center text-sm text-muted-foreground">Platform session যাচাই হচ্ছে…</div> : user ? children : null}</main>
       </div>
     </div>
   );
