@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { useT } from "@/lib/ui-language";
 
 /**
  * UI Spec §6.6: কনফার্ম ডায়ালগ। destructive হলে লাল বাটন, আর backdrop ক্লিকে বন্ধ হয় না।
@@ -14,10 +15,10 @@ export function ConfirmDialog({
   onOpenChange,
   title,
   description,
-  confirmLabel = "নিশ্চিত করুন",
+  confirmLabel,
   destructive,
   requireReason,
-  reasonLabel = "কারণ",
+  reasonLabel,
   pending,
   onConfirm,
 }: {
@@ -32,6 +33,7 @@ export function ConfirmDialog({
   pending?: boolean;
   onConfirm: (reason?: string) => void | Promise<void>;
 }) {
+  const { t } = useT();
   const [reason, setReason] = useState("");
   const reasonOk = !requireReason || reason.trim().length >= 3;
 
@@ -52,7 +54,7 @@ export function ConfirmDialog({
         </DialogHeader>
         {requireReason && (
           <div className="space-y-2">
-            <Label htmlFor="confirm-reason">{reasonLabel} *</Label>
+            <Label htmlFor="confirm-reason">{reasonLabel ?? t("কারণ", "Reason")} *</Label>
             <textarea
               id="confirm-reason"
               value={reason}
@@ -65,7 +67,7 @@ export function ConfirmDialog({
         )}
         <DialogFooter>
           <Button variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
-            বাতিল
+            {t("বাতিল", "Cancel")}
           </Button>
           <Button
             variant={destructive ? "destructive" : "default"}
@@ -73,7 +75,7 @@ export function ConfirmDialog({
             disabled={pending || !reasonOk}
             onClick={() => onConfirm(requireReason ? reason.trim() : undefined)}
           >
-            {pending ? "অপেক্ষা করুন…" : confirmLabel}
+            {pending ? t("অপেক্ষা করুন…", "Please wait…") : (confirmLabel ?? t("নিশ্চিত করুন", "Confirm"))}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -10,6 +10,7 @@ import {
   cancelAgreement,
   createAgreement,
   createChargeType,
+  deleteChargeType,
   deleteDraftAgreement,
   endAgreement,
   endCharge,
@@ -72,11 +73,7 @@ agreementsRouter.get(
 agreementsRouter.post(
   "/book",
   ...can("agreement.create", true),
-  ...can("agreement.approve"),
-  tenantHandler(async (req, tx, actor) => {
-    const draft = await createAgreement(tx, actor, agreementCreateSchema.parse(req.body));
-    return activateAgreement(tx, actor, draft.id, { version: draft.version }, false);
-  }, { status: 201 }),
+  tenantHandler((req, tx, actor) => createAgreement(tx, actor, agreementCreateSchema.parse(req.body)), { status: 201 }),
 );
 agreementsRouter.post(
   "/",
@@ -94,6 +91,7 @@ agreementsRouter.delete("/:id", ...can("agreement.delete", true), tenantHandler(
 agreementsRouter.post(
   "/:id/activate",
   ...can("agreement.approve", true),
+  (req, res, next) => req.body?.depositReceived ? requireTenantPermission("deposit.create")(req, res, next) : next(),
   tenantHandler((req, tx, actor) => activateAgreement(tx, actor, uuid(req), agreementActivateSchema.parse(req.body))),
 );
 agreementsRouter.post(
@@ -159,3 +157,4 @@ chargeTypesRouter.patch(
   ...can("settings.edit", true),
   tenantHandler((req, tx, actor) => updateChargeType(tx, actor, uuid(req), chargeTypeUpdateSchema.parse(req.body))),
 );
+chargeTypesRouter.delete("/:id", ...can("settings.edit", true), tenantHandler((req, tx, actor) => deleteChargeType(tx, actor, uuid(req))));

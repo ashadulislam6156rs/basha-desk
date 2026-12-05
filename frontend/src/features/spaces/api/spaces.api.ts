@@ -1,5 +1,6 @@
 import { cleanParams } from "@/hooks/use-list-params";
 import { apiClient } from "@/lib/api/axios-instance";
+import { getUiLanguage, tr } from "@/lib/ui-language";
 import type { DataEnvelope, ListParams, Money, Paginated } from "@/lib/api/types";
 
 // Backend: modules/spaces (spaces.service.ts, space-status.ts)
@@ -9,23 +10,25 @@ export type SpaceType = (typeof SPACE_TYPES)[number];
 export type SpaceStatus = "VACANT" | "OCCUPIED" | "RESERVED" | "MAINTENANCE";
 export type SpaceAction = "reserve" | "release" | "start_maintenance" | "end_maintenance";
 
+/** getter দিয়ে — ভাষা বদলালে পড়ার সময় সঠিক মান আসে */
 export const SPACE_TYPE_LABEL: Record<SpaceType, string> = {
-  FLAT: "ফ্ল্যাট",
-  SHOP: "দোকান",
-  PARKING: "পার্কিং",
-  ROOM: "রুম",
-  SEAT: "সিট",
-  OTHER: "অন্যান্য",
+  get FLAT() { return tr("ফ্ল্যাট", "Flat"); },
+  get SHOP() { return tr("দোকান", "Shop"); },
+  get PARKING() { return tr("পার্কিং", "Parking"); },
+  get ROOM() { return tr("রুম", "Room"); },
+  get SEAT() { return tr("সিট", "Seat"); },
+  get OTHER() { return tr("অন্যান্য", "Other"); },
 };
 export const spaceLabel = (space: Pick<Space, "type" | "spaceTypeTemplate"> & Partial<Pick<Space, "attributes">>) =>
-  (space.type === "OTHER" && typeof space.attributes?.spaceName === "string" ? space.attributes.spaceName : null) || space.spaceTypeTemplate?.nameBn || SPACE_TYPE_LABEL[space.type];
+  (space.type === "OTHER" && typeof space.attributes?.spaceName === "string" ? space.attributes.spaceName : null) ||
+  (getUiLanguage() === "en" ? space.spaceTypeTemplate?.nameEn : space.spaceTypeTemplate?.nameBn) || SPACE_TYPE_LABEL[space.type];
 
 /** backend এর SPACE_TRANSITIONS এর manual অংশ: কোন status থেকে কোন বোতাম দেখাবে */
 export const SPACE_ACTIONS: Record<SpaceAction, { from: SpaceStatus[]; label: string; confirm: string }> = {
-  reserve: { from: ["VACANT"], label: "রিজার্ভ করুন", confirm: "ইউনিটটি রিজার্ভ হবে; চুক্তি না হওয়া পর্যন্ত অন্য কাউকে দেওয়া যাবে না।" },
-  release: { from: ["RESERVED"], label: "রিজার্ভ তুলে নিন", confirm: "ইউনিটটি আবার খালি হিসেবে দেখাবে।" },
-  start_maintenance: { from: ["VACANT", "RESERVED"], label: "মেইনটেন্যান্সে দিন", confirm: "মেইনটেন্যান্স চলাকালে ইউনিটে নতুন চুক্তি করা যাবে না।" },
-  end_maintenance: { from: ["MAINTENANCE"], label: "মেইনটেন্যান্স শেষ", confirm: "ইউনিটটি আবার খালি হিসেবে দেখাবে।" },
+  reserve: { from: ["VACANT"], get label() { return tr("রিজার্ভ করুন", "Reserve"); }, get confirm() { return tr("ইউনিটটি রিজার্ভ হবে; চুক্তি না হওয়া পর্যন্ত অন্য কাউকে দেওয়া যাবে না।", "The unit will be reserved and can't be given to anyone else until an agreement is made."); } },
+  release: { from: ["RESERVED"], get label() { return tr("রিজার্ভ তুলে নিন", "Remove reservation"); }, get confirm() { return tr("ইউনিটটি আবার খালি হিসেবে দেখাবে।", "The unit will show as vacant again."); } },
+  start_maintenance: { from: ["VACANT", "RESERVED"], get label() { return tr("মেইনটেন্যান্সে দিন", "Put under maintenance"); }, get confirm() { return tr("মেইনটেন্যান্স চলাকালে ইউনিটে নতুন চুক্তি করা যাবে না।", "No new agreement can be made on the unit during maintenance."); } },
+  end_maintenance: { from: ["MAINTENANCE"], get label() { return tr("মেইনটেন্যান্স শেষ", "End maintenance"); }, get confirm() { return tr("ইউনিটটি আবার খালি হিসেবে দেখাবে।", "The unit will show as vacant again."); } },
 };
 
 export type Space = {
@@ -122,7 +125,7 @@ export async function deleteSpace(id: string) {
 export function floorName(floor: { level: number; label: string | null } | null | undefined) {
   if (!floor) return null;
   if (floor.label) return floor.label;
-  const n = new Intl.NumberFormat("bn-BD").format(Math.abs(floor.level));
-  if (floor.level === 0) return "নিচতলা";
-  return floor.level < 0 ? `বেসমেন্ট ${n}` : `${n} তলা`;
+  const n = new Intl.NumberFormat(getUiLanguage() === "en" ? "en-US" : "bn-BD").format(Math.abs(floor.level));
+  if (floor.level === 0) return tr("নিচতলা", "Ground floor");
+  return floor.level < 0 ? tr(`বেসমেন্ট ${n}`, `Basement ${n}`) : tr(`${n} তলা`, `Floor ${n}`);
 }

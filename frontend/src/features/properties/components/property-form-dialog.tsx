@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -22,6 +23,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { showFormError } from "@/lib/api/form-errors";
 import { toLatinDigits } from "@/lib/format";
+import { tr, useT } from "@/lib/ui-language";
 import { queryKeys } from "@/lib/query/query-keys";
 import {
   createProperty,
@@ -41,21 +43,21 @@ const coord = (min: number, max: number) =>
         (/^-?\d+(\.\d+)?$/.test(toLatinDigits(v)) &&
           Math.abs(Number(toLatinDigits(v))) <= max &&
           Number(toLatinDigits(v)) >= min),
-      "সঠিক মান দিন",
+      tr("সঠিক মান দিন", "Enter a valid value"),
     );
 
-const schema = z
+const makeSchema = () => z
   .object({
-    name: z.string().trim().min(2, "কমপক্ষে ২ অক্ষর").max(160),
+    name: z.string().trim().min(2, tr("কমপক্ষে ২ অক্ষর", "At least 2 characters")).max(160),
     code: z
       .string()
       .trim()
-      .max(20, "সর্বোচ্চ ২০ অক্ষর")
+      .max(20, tr("সর্বোচ্চ ২০ অক্ষর", "At most 20 characters"))
       .refine(
         (v) => v === "" || /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(v),
-        "শুধু ইংরেজি অক্ষর, অঙ্ক, '-' বা '_'",
+        tr("শুধু ইংরেজি অক্ষর, অঙ্ক, '-' বা '_'", "Only English letters, digits, '-' or '_'"),
       ),
-    address: z.string().trim().min(3, "ঠিকানা দিন").max(500),
+    address: z.string().trim().min(3, tr("ঠিকানা দিন", "Enter an address")).max(500),
     division: z.string().trim().max(60),
     district: z.string().trim().max(60),
     upazila: z.string().trim().max(60),
@@ -64,11 +66,11 @@ const schema = z
     notes: z.string().trim().max(2000),
   })
   .refine((v) => (v.latitude === "") === (v.longitude === ""), {
-    message: "অক্ষাংশ ও দ্রাঘিমাংশ দুটোই দিন, বা কোনোটাই নয়",
+    message: tr("অক্ষাংশ ও দ্রাঘিমাংশ দুটোই দিন, বা কোনোটাই নয়", "Provide both latitude and longitude, or neither"),
     path: ["longitude"],
   });
 
-type FormValues = z.infer<typeof schema>;
+type FormValues = z.infer<ReturnType<typeof makeSchema>>;
 const FIELDS = [
   "name",
   "code",
@@ -150,6 +152,9 @@ function PropertyForm({
   onDone: (id: string) => void;
   onCancel: () => void;
 }) {
+  const { t, language } = useT();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const schema = useMemo(() => makeSchema(), [language]);
   const queryClient = useQueryClient();
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -167,7 +172,7 @@ function PropertyForm({
         queryKey: queryKeys.properties.all,
       });
       toast.success(
-        property ? "সম্পত্তির তথ্য সংরক্ষণ হয়েছে" : "নতুন সম্পত্তি যোগ হয়েছে",
+        property ? t("সম্পত্তির তথ্য সংরক্ষণ হয়েছে", "Property details saved") : t("নতুন সম্পত্তি যোগ হয়েছে", "New property added"),
       );
       onDone(saved.id);
     },
@@ -190,27 +195,27 @@ function PropertyForm({
     >
       <DialogHeader>
         <DialogTitle>
-          {property ? "সম্পত্তি সম্পাদনা" : "নতুন সম্পত্তি"}
+          {property ? t("সম্পত্তি সম্পাদনা", "Edit property") : t("নতুন সম্পত্তি", "New property")}
         </DialogTitle>
         <DialogDescription>
-          বাড়ি, মার্কেট বা কমপ্লেক্স: যেখানে আপনার ইউনিটগুলো আছে।
+          {t("বাড়ি, মার্কেট বা কমপ্লেক্স: যেখানে আপনার ইউনিটগুলো আছে।", "A house, market or complex where your units are.")}
         </DialogDescription>
       </DialogHeader>
 
       <div className="grid gap-4 sm:grid-cols-[1fr_9rem]">
         <FormField
           id="property-name"
-          label="নাম"
+          label={t("নাম", "Name")}
           required
           error={errors.name?.message}
         >
-          <Input placeholder="যেমন: রহমান ভিলা" autoFocus {...field("name")} />
+          <Input placeholder={t("যেমন: রহমান ভিলা", "e.g. Rahman Villa")} autoFocus {...field("name")} />
         </FormField>
         <FormField
           id="property-code"
-          label="কোড"
+          label={t("কোড", "Code")}
           error={errors.code?.message}
-          hint="ঐচ্ছিক, যেমন RV-01"
+          hint={t("ঐচ্ছিক, যেমন RV-01", "Optional, e.g. RV-01")}
         >
           <Input
             className="font-mono uppercase"
@@ -222,34 +227,34 @@ function PropertyForm({
 
       <FormField
         id="property-address"
-        label="ঠিকানা"
+        label={t("ঠিকানা", "Address")}
         required
         error={errors.address?.message}
       >
-        <Input placeholder="বাড়ি, রোড, এলাকা" {...field("address")} />
+        <Input placeholder={t("বাড়ি, রোড, এলাকা", "House, road, area")} {...field("address")} />
       </FormField>
 
       <div className="grid gap-4 sm:grid-cols-3">
         <FormField
           id="property-division"
-          label="বিভাগ"
+          label={t("বিভাগ", "Division")}
           error={errors.division?.message}
         >
-          <Input placeholder="ঢাকা" {...field("division")} />
+          <Input placeholder={t("ঢাকা", "Dhaka")} {...field("division")} />
         </FormField>
         <FormField
           id="property-district"
-          label="জেলা"
+          label={t("জেলা", "District")}
           error={errors.district?.message}
         >
-          <Input placeholder="ঢাকা" {...field("district")} />
+          <Input placeholder={t("ঢাকা", "Dhaka")} {...field("district")} />
         </FormField>
         <FormField
           id="property-upazila"
-          label="উপজেলা/থানা"
+          label={t("উপজেলা/থানা", "Upazila/Thana")}
           error={errors.upazila?.message}
         >
-          <Input placeholder="মিরপুর" {...field("upazila")} />
+          <Input placeholder={t("মিরপুর", "Mirpur")} {...field("upazila")} />
         </FormField>
       </div>
 
@@ -258,13 +263,13 @@ function PropertyForm({
         open={Boolean(property?.latitude || property?.notes)}
       >
         <summary className="cursor-pointer text-sm font-medium text-muted-foreground">
-          ম্যাপের অবস্থান ও নোট (ঐচ্ছিক)
+          {t("ম্যাপের অবস্থান ও নোট (ঐচ্ছিক)", "Map location and notes (optional)")}
         </summary>
         <div className="space-y-4">
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField
               id="property-latitude"
-              label="অক্ষাংশ (latitude)"
+              label={t("অক্ষাংশ (latitude)", "Latitude")}
               error={errors.latitude?.message}
             >
               <Input
@@ -275,7 +280,7 @@ function PropertyForm({
             </FormField>
             <FormField
               id="property-longitude"
-              label="দ্রাঘিমাংশ (longitude)"
+              label={t("দ্রাঘিমাংশ (longitude)", "Longitude")}
               error={errors.longitude?.message}
             >
               <Input
@@ -287,7 +292,7 @@ function PropertyForm({
           </div>
           <FormField
             id="property-notes"
-            label="নোট"
+            label={t("নোট", "Notes")}
             error={errors.notes?.message}
           >
             <textarea rows={3} className={textareaClass} {...field("notes")} />
@@ -302,17 +307,17 @@ function PropertyForm({
           onClick={onCancel}
           disabled={mutation.isPending}
         >
-          বাতিল
+          {t("বাতিল", "Cancel")}
         </Button>
         <Button
           type="submit"
           disabled={mutation.isPending || (property && !isDirty)}
         >
           {mutation.isPending
-            ? "সংরক্ষণ হচ্ছে…"
+            ? t("সংরক্ষণ হচ্ছে…", "Saving…")
             : property
-              ? "সংরক্ষণ করুন"
-              : "যোগ করুন"}
+              ? t("সংরক্ষণ করুন", "Save")
+              : t("যোগ করুন", "Add")}
         </Button>
       </DialogFooter>
     </form>

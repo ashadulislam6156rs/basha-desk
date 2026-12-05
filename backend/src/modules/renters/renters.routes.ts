@@ -55,7 +55,11 @@ rentersRouter.get("/:id/documents/:documentId/download", ...can("renter.view"), 
     const file = await runInTenant(req, res, (tx, actor) => getRenterDocument(tx, actor, id(req), z.string().uuid().parse(req.params.documentId)));
     res.setHeader("Content-Type", file.document.mimeType);
     res.setHeader("Cache-Control", "private, no-store");
-    res.download(file.filePath, file.document.originalName);
+    // Storage root is `.data/...`; send() ignores dot-folders by default, so allow them.
+    // filePath is already confined to the storage root by diskPath().
+    res.download(file.filePath, file.document.originalName, { dotfiles: "allow" }, (error) => {
+      if (error && !res.headersSent) next(error);
+    });
   } catch (error) { next(error); }
 });
 rentersRouter.delete("/:id/documents/:documentId", ...can("renter.edit", true), async (req, res, next) => {
