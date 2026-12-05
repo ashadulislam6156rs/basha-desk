@@ -58,10 +58,11 @@ export const agreementCreateSchema = z
   .refine(datesInOrder, { message: "endDate must be on or after startDate.", path: ["endDate"] })
   .refine(uniqueSpaces, { message: "A space is listed twice.", path: ["spaces"] });
 
-/** শুধু DRAFT; spaces/charges দিলে পুরো তালিকা বদলে যায়। */
+/** Draft terms update; active agreements accept an effective date and new terms. */
 export const agreementUpdateSchema = z
   .object({
     version: z.coerce.number().int().min(1),
+    effectiveDate: date.optional(),
     renterId: z.string().uuid().optional(),
     spaces: z.array(spaceLine).min(1).max(50).optional(),
     charges: z.array(chargeLine).max(30).optional(),

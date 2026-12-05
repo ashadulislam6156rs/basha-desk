@@ -16,7 +16,6 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { tr } from "@/lib/ui-language";
 
 // UI Spec §2.3: domain status → রঙ, আইকন, বাংলা লেবেল
 type Variant = "success" | "warning" | "danger" | "info" | "neutral";
@@ -58,7 +57,7 @@ export type StatusKind = keyof typeof STATUS;
 
 export function statusLabel(kind: StatusKind, status: string) {
   const label = STATUS[kind]?.[status]?.label;
-  return label ? tr(label[0], label[1]) : status;
+  return label ? label[0] : status;
 }
 
 /** আইকন + লেবেল, radius full (UI Spec §6.4)। অজানা status হলে neutral। */
@@ -68,7 +67,7 @@ export function StatusPill({ kind, status, className }: { kind: StatusKind; stat
   return (
     <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap", VARIANT_CLASS[def.variant], className)}>
       <Icon aria-hidden="true" className="size-3.5" />
-      {tr(def.label[0], def.label[1])}
+      {def.label[0]}
     </span>
   );
 }

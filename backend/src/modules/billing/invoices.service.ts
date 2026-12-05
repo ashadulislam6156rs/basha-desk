@@ -160,9 +160,40 @@ export async function generateForAgreement(tx: Tx, actor: Actor, agreementId: st
       where: { tenantId: actor.tenantId, agreementId, source: "AUTO", periodStart: calc.periodStart, status: { not: "VOID" } },
     });
     if (exists) continue;
-    created.push(await insertInvoice(tx, actor, a, calc, "AUTO"));
+    const invoiceId = await insertInvoice(tx, actor, a, calc, "AUTO");
+    await applyRentAdvanceCredits(tx, actor, agreementId, calc.periodStart, invoiceId);
+    created.push(invoiceId);
   }
   return created;
+}
+
+/** নির্দিষ্ট মাসের booking advance auto invoice এলে invoice balance-এ লাগায়। */
+export async function applyRentAdvanceCredits(tx: Tx, actor: Actor, agreementId: string, periodStart: Date, invoiceId: string) {
+  await tx.$queryRaw`SELECT id FROM invoices WHERE id = ${invoiceId}::uuid FOR UPDATE`;
+  const invoice = await tx.invoice.findFirst({ where: { id: invoiceId, tenantId: actor.tenantId }, select: { total: true, paidAmount: true } });
+  if (!invoice) return;
+  const targetPeriodStart = new Date(Date.UTC(periodStart.getUTCFullYear(), periodStart.getUTCMonth(), 1));
+  const credits = await tx.paymentAllocation.findMany({
+    where: { tenantId: actor.tenantId, agreementId, targetPeriodStart: { lte: targetPeriodStart }, kind: "CREDIT", reversedAt: null, payment: { status: "RECORDED" } },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, paymentId: true, amount: true, createdAt: true },
+  });
+  let due = invoice.total.minus(invoice.paidAmount);
+  for (const credit of credits) {
+    if (due.lte(0)) break;
+    const apply = Prisma.Decimal.min(due, credit.amount);
+    if (apply.lte(0)) continue;
+    await tx.paymentAllocation.create({ data: { tenantId: actor.tenantId, paymentId: credit.paymentId, invoiceId, agreementId, targetPeriodStart, amount: apply, kind: "INVOICE" } });
+    const remaining = credit.amount.minus(apply);
+    if (remaining.gt(0)) await tx.paymentAllocation.update({ where: { id: credit.id }, data: { amount: remaining } });
+    else await tx.paymentAllocation.delete({ where: { id: credit.id } });
+    due = due.minus(apply);
+  }
+  const applied = invoice.total.minus(invoice.paidAmount).minus(due);
+  if (applied.gt(0)) {
+    const paidAmount = invoice.paidAmount.plus(applied);
+    await tx.invoice.update({ where: { id: invoiceId }, data: { paidAmount, status: paidAmount.gte(invoice.total) ? "PAID" : "PARTIALLY_PAID", version: { increment: 1 } } });
+  }
 }
 
 async function insertInvoice(
@@ -340,6 +371,7 @@ export async function issueInvoice(tx: Tx, actor: TenantActor, invoiceId: string
   const inv = await findScopedInvoice(tx, actor, invoiceId);
   if (inv.status !== "DRAFT") throw new AppError(409, "ERR_INVOICE_NOT_DRAFT", "Conflict", "This invoice is already issued.");
   await issue(tx, actor, invoiceId, version, today);
+  await applyRentAdvanceCredits(tx, actor, inv.agreementId, inv.periodStart, invoiceId);
   return getInvoice(tx, actor, invoiceId);
 }
 

@@ -75,7 +75,9 @@ type AgreementRow = Prisma.AgreementGetPayload<{ select: typeof detailSelect }>;
 
 function present(a: AgreementRow) {
   const { agreementSpacesByAgreement, agreementChargesByAgreement, ...rest } = a;
-  const monthlyRent = agreementSpacesByAgreement.reduce((sum, s) => sum.plus(s.rentAmount), new Prisma.Decimal(0));
+  const activeSpaces = agreementSpacesByAgreement.filter((s) => s.isActive);
+  const currentSpaces = a.status === "DRAFT" ? agreementSpacesByAgreement : activeSpaces.length ? activeSpaces : agreementSpacesByAgreement.slice(-1);
+  const monthlyRent = currentSpaces.reduce((sum, s) => sum.plus(s.rentAmount), new Prisma.Decimal(0));
   return { ...rest, spaces: agreementSpacesByAgreement, charges: agreementChargesByAgreement, monthlyRent: monthlyRent.toFixed(2) };
 }
 
@@ -249,7 +251,36 @@ export async function createAgreement(tx: Tx, actor: TenantActor, input: Agreeme
 export async function updateAgreement(tx: Tx, actor: TenantActor, agreementId: string, input: AgreementUpdateInput) {
   const before = await findScopedAgreement(tx, actor, agreementId);
   if (before.status !== "DRAFT") {
-    throw new AppError(409, "ERR_AGREEMENT_NOT_DRAFT", "Conflict", "Only draft agreements can be edited. End it and create a new one to change terms.");
+    if ((before.status !== "ACTIVE" && before.status !== "ENDING") || !input.effectiveDate || !input.spaces || !input.charges) {
+      throw new AppError(409, "ERR_AGREEMENT_NOT_DRAFT", "Conflict", "Active agreement changes require spaces, charges, and an effective date.");
+    }
+    if (input.version !== before.version) throw versionConflict();
+    const effectiveDate = input.effectiveDate;
+    const today = dateOnly(new Date());
+    if (effectiveDate <= today || (before.endDate && effectiveDate > before.endDate)) {
+      throw new AppError(422, "ERR_EFFECTIVE_DATE_INVALID", "Validation Error", "The effective date must be in the future and within the agreement term.");
+    }
+    const currentSpaces = before.agreementSpacesByAgreement.filter((line) => line.isActive && (!line.toDate || line.toDate >= effectiveDate));
+    const requestedIds = input.spaces.map((line) => line.spaceId).sort();
+    const currentIds = currentSpaces.map((line) => line.space.id).sort();
+    if (requestedIds.length !== currentIds.length || requestedIds.some((id, index) => id !== currentIds[index])) {
+      throw new AppError(422, "ERR_ACTIVE_SPACE_CHANGE", "Validation Error", "Active agreement edits can change rent for current spaces, but cannot add or remove spaces.");
+    }
+    await assertChargeTypes(tx, actor.tenantId, input.charges);
+    const written = await tx.agreement.updateMany({ where: { id: agreementId, version: input.version, status: before.status }, data: { version: { increment: 1 } } });
+    if (written.count !== 1) throw versionConflict();
+    const dayBefore = new Date(effectiveDate.getTime() - 86_400_000);
+    for (const line of currentSpaces) {
+      await tx.agreementSpace.update({ where: { id: line.id }, data: { toDate: dayBefore, isActive: false } });
+    }
+    await tx.agreementSpace.createMany({ data: input.spaces.map((line) => ({ tenantId: actor.tenantId, agreementId, spaceId: line.spaceId, rentAmount: line.rentAmount ?? currentSpaces.find((s) => s.space.id === line.spaceId)!.rentAmount, fromDate: effectiveDate, toDate: before.endDate, isActive: true })) });
+    const currentCharges = before.agreementChargesByAgreement.filter((line) => line.isActive && (!line.endDate || line.endDate >= effectiveDate));
+    for (const line of currentCharges) await tx.agreementCharge.update({ where: { id: line.id }, data: { endDate: dayBefore, isActive: false } });
+    const amendedCharges = chargeRows(actor.tenantId, agreementId, effectiveDate, input.charges).map((line) => ({ ...line, startDate: effectiveDate }));
+    if (amendedCharges.length) await tx.agreementCharge.createMany({ data: amendedCharges });
+    const after = await findScopedAgreement(tx, actor, agreementId);
+    await writeAudit(tx, actor, "agreement.update", "agreement", agreementId, { before: summary(before), after: { ...summary(after), effectiveDate: effectiveDate.toISOString().slice(0, 10) } });
+    return present(after);
   }
   if (input.renterId) await findScopedRenter(tx, actor, input.renterId);
   const resolved = input.spaces ? await resolveSpaces(tx, actor, input.spaces) : null;
