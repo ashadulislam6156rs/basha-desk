@@ -1,6 +1,6 @@
 "use client";
 
-import { LogOut, Menu, MoreHorizontal } from "lucide-react";
+import { ChevronDown, LogOut, Menu, MoreHorizontal, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -12,6 +12,7 @@ import { ThemeToggle } from "@/components/client/theme-toggle";
 import { BrandLogo } from "@/components/server/brand-logo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/common/states";
@@ -108,7 +109,33 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           <div className="flex items-center gap-2">
             <LanguageSelect />
             <ThemeToggle />
-            <Badge variant="secondary">{language === "en" ? membership?.role.nameEn ?? membership?.role.nameBn : membership?.role.nameBn}</Badge>
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<button type="button" aria-label={pick(language, "অ্যাকাউন্ট মেনু", "Account menu")} className="group flex max-w-[15rem] cursor-pointer items-center gap-2.5 rounded-xl border border-primary/30 bg-primary/10 py-1.5 pl-1.5 pr-2.5 text-left outline-none transition-colors hover:bg-primary/15 focus-visible:ring-2 focus-visible:ring-ring data-popup-open:border-primary/60 data-popup-open:bg-primary/15" />}>
+                <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">{(user?.name ?? "?").trim().charAt(0).toUpperCase()}</span>
+                <span className="hidden min-w-0 flex-1 sm:block">
+                  <span className="block truncate text-sm font-semibold leading-tight text-foreground">{user?.name}</span>
+                  <span className="block truncate text-xs leading-tight text-muted-foreground">{user?.email ?? user?.phone}</span>
+                </span>
+                <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-primary transition-transform group-data-popup-open:rotate-180" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-64 border border-primary/20 bg-popover">
+                <div className="flex items-center gap-3 rounded-md bg-primary/10 px-3 py-2.5">
+                  <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-base font-semibold text-primary-foreground">{(user?.name ?? "?").trim().charAt(0).toUpperCase()}</span>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold">{user?.name}</p>
+                    <p className="truncate text-xs text-muted-foreground">{user?.email ?? user?.phone}</p>
+                    <Badge variant="secondary" className="mt-1">{language === "en" ? membership?.role.nameEn ?? membership?.role.nameBn : membership?.role.nameBn}</Badge>
+                  </div>
+                </div>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem render={<Link href="/profile" />} className="cursor-pointer py-2 focus:bg-primary/10 focus:text-foreground">
+                  <UserRound aria-hidden="true" /> {pick(language, "প্রোফাইল", "Profile")}
+                </DropdownMenuItem>
+                <DropdownMenuItem variant="destructive" className="cursor-pointer py-2" disabled={isLoggingOut} onClick={handleLogout}>
+                  <LogOut aria-hidden="true" /> {pick(language, "লগআউট", "Log out")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
 
