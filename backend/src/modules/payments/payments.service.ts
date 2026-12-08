@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma, type PaymentMethod } from "@prisma/client";
 import { AppError } from "../../common/app-error.js";
 import { writeAudit } from "../../common/audit.js";
+import { postPaymentJournal, reverseJournalsOf } from "../ledger/ledger.service.js";
 import { paginationMeta, type ListQuery } from "../../common/list-query.js";
 import { canAccessProperty, scopedPropertyIds, type TenantActor } from "../../common/tenant-actor.js";
 
@@ -73,6 +74,7 @@ export async function recordRentAdvance(
   }
   const credit = new Prisma.Decimal(input.amount).minus(applied);
   if (credit.gt(0)) await tx.paymentAllocation.create({ data: { tenantId: actor.tenantId, paymentId: payment.id, agreementId, targetPeriodStart, amount: credit, kind: "CREDIT" } });
+  await postPaymentJournal(tx, actor, { paymentId: payment.id, receiptNumber, method: input.method, propertyId: agreement.propertyId, applied, credit });
   await writeAudit(tx, actor, "payment.record", "payment", payment.id, { after: { receiptNumber, agreementId, targetMonth: monthKey(targetPeriodStart), amount: input.amount, method: input.method, applied: applied.toFixed(2), credit: credit.toFixed(2) } });
   return { id: payment.id, receiptNumber, amount: payment.amount.toFixed(2), method: payment.method, reference: payment.reference, paidAt: payment.paidAt, targetMonth: monthKey(targetPeriodStart), applied: applied.toFixed(2), credit: credit.toFixed(2), renter: agreement.renter, property: agreement.property, agreement: { id: agreement.id, number: agreement.number } };
 }
@@ -118,7 +120,7 @@ const D = Prisma.Decimal;
 const OPEN_INVOICE = ["ISSUED", "PARTIALLY_PAID", "OVERDUE"] as const;
 
 const paymentSelect = {
-  id: true, receiptNumber: true, status: true, amount: true, currency: true, method: true, reference: true, paidAt: true, notes: true,
+  id: true, receiptNumber: true, status: true, amount: true, currency: true, gatewayTxnId: true, method: true, reference: true, paidAt: true, notes: true,
   voidReason: true, voidedAt: true, createdAt: true, propertyId: true,
   renter: { select: { id: true, fullName: true } },
   property: { select: { id: true, name: true } },
@@ -218,6 +220,7 @@ export async function recordPayment(tx: Tx, actor: TenantActor, input: RecordPay
     remaining = remaining.minus(applied);
   }
   if (remaining.gt(0)) await tx.paymentAllocation.create({ data: { tenantId: actor.tenantId, paymentId: payment.id, agreementId: agreement.id, amount: remaining, kind: "CREDIT" } });
+  await postPaymentJournal(tx, actor, { paymentId: payment.id, receiptNumber, method: input.method, propertyId: agreement.propertyId, applied: new D(input.amount).minus(remaining), credit: remaining });
 
   await writeAudit(tx, actor, "payment.record", "payment", payment.id, { after: { receiptNumber, agreementId: agreement.id, amount: input.amount, method: input.method, credit: remaining.toFixed(2) } });
   return getPayment(tx, actor, payment.id);
@@ -241,6 +244,15 @@ export async function voidPayment(tx: Tx, actor: TenantActor, id: string, input:
     }
     await tx.paymentAllocation.update({ where: { id: a.id }, data: { reversedAt: now } });
   }
+  if (payment.gatewayTxnId?.startsWith("deposit:")) {
+    // Deposit adjustment বাতিল: ব্যালান্স ফেরত (append-only, তাই নতুন RECEIVED লেনদেন)
+    const original = await tx.depositTransaction.findFirst({ where: { id: payment.gatewayTxnId.slice(8), tenantId: actor.tenantId }, select: { depositId: true, amount: true } });
+    if (original) {
+      await tx.deposit.update({ where: { id: original.depositId }, data: { balance: { increment: original.amount } } });
+      await tx.depositTransaction.create({ data: { tenantId: actor.tenantId, depositId: original.depositId, type: "RECEIVED", amount: original.amount, reason: `Reversal of adjustment (payment ${payment.receiptNumber} voided)`, createdById: actor.userId } });
+    }
+  }
+  await reverseJournalsOf(tx, actor, { sourceType: "PAYMENT", sourceId: id }, "PAYMENT_VOID", input.reason);
   await tx.payment.update({ where: { id }, data: { status: "VOID", voidReason: input.reason, voidedAt: now, voidedById: actor.userId } });
   await writeAudit(tx, actor, "payment.void", "payment", id, { before: { status: "RECORDED" }, after: { status: "VOID", reason: input.reason } });
   return getPayment(tx, actor, id);

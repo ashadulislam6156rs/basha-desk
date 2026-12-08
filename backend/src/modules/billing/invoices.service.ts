@@ -6,6 +6,7 @@
 //    (invoices_auto_once_per_period), তাই job দুবার/সমান্তরালে চললেও ডুপ্লিকেট নয় (P2-13)।
 //  - Issue হওয়ার পর টাকা/মেয়াদ/line বদলানো DB trigger আটকায়; ভুল হলে VOID + নতুন invoice (P2-14)।
 import { Prisma } from "@prisma/client";
+import { incomeAccountFor, postJournal, reverseJournalsOf } from "../ledger/ledger.service.js";
 import { AppError } from "../../common/app-error.js";
 import { writeAudit, type SystemActor } from "../../common/audit.js";
 import { type ListQuery, paginationMeta } from "../../common/list-query.js";
@@ -79,6 +80,25 @@ export async function nextInvoiceNumber(tx: Tx, tenantId: string, year: number) 
   return formatInvoiceNumber(year, Number(row.last_value));
 }
 
+const ledgerActor = (actor: { tenantId: string }) => ({ tenantId: actor.tenantId, ...("userId" in actor ? { userId: (actor as { userId: string }).userId } : {}) });
+
+/** Issue এর journal: Dr Accounts Receivable (মোট) / Cr আয় (চার্জের ধরন অনুযায়ী; ছাড় আয় কমায়)। */
+export async function postInvoiceIssuedJournal(tx: Tx, actor: Actor, invoiceId: string, number: string) {
+  const inv = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId }, select: { propertyId: true, total: true, invoiceLinesByInvoice: { select: { amount: true, chargeType: { select: { category: true } } } } } });
+  const income = new Map<string, Prisma.Decimal>();
+  for (const l of inv.invoiceLinesByInvoice) {
+    const code = incomeAccountFor(l.chargeType.category);
+    income.set(code, (income.get(code) ?? new Prisma.Decimal(0)).plus(l.amount));
+  }
+  await postJournal(tx, ledgerActor(actor), {
+    sourceType: "INVOICE_ISSUED", sourceId: invoiceId, description: `Invoice ${number}`,
+    lines: [
+      { account: "1100", debit: inv.total, propertyId: inv.propertyId },
+      ...[...income].map(([account, amount]) => (amount.gte(0) ? { account, credit: amount, propertyId: inv.propertyId } : { account, debit: amount.abs(), propertyId: inv.propertyId })),
+    ],
+  });
+}
+
 /** DRAFT → ISSUED: নম্বর + issue তারিখ, renter কে SMS outbox এ। */
 async function issue(tx: Tx, actor: Actor, invoiceId: string, version: number, issueDate: Date) {
   const inv = await tx.invoice.findUniqueOrThrow({
@@ -106,6 +126,7 @@ async function issue(tx: Tx, actor: Actor, invoiceId: string, version: number, i
       relatedId: invoiceId,
     },
   });
+  await postInvoiceIssuedJournal(tx, actor, invoiceId, number);
   await writeAudit(tx, actor, "invoice.issue", "invoice", invoiceId, { after: { number, total: inv.total.toFixed(2), issueDate: ymd(issueDate) } });
   return number;
 }
@@ -170,8 +191,9 @@ export async function generateForAgreement(tx: Tx, actor: Actor, agreementId: st
 /** নির্দিষ্ট মাসের booking advance auto invoice এলে invoice balance-এ লাগায়। */
 export async function applyRentAdvanceCredits(tx: Tx, actor: Actor, agreementId: string, periodStart: Date, invoiceId: string) {
   await tx.$queryRaw`SELECT id FROM invoices WHERE id = ${invoiceId}::uuid FOR UPDATE`;
-  const invoice = await tx.invoice.findFirst({ where: { id: invoiceId, tenantId: actor.tenantId }, select: { total: true, paidAmount: true } });
+  const invoice = await tx.invoice.findFirst({ where: { id: invoiceId, tenantId: actor.tenantId }, select: { total: true, paidAmount: true, propertyId: true } });
   if (!invoice) return;
+  const invoiceProperty = invoice.propertyId;
   const targetPeriodStart = new Date(Date.UTC(periodStart.getUTCFullYear(), periodStart.getUTCMonth(), 1));
   const credits = await tx.paymentAllocation.findMany({
     where: { tenantId: actor.tenantId, agreementId, targetPeriodStart: { lte: targetPeriodStart }, kind: "CREDIT", reversedAt: null, payment: { status: "RECORDED" } },
@@ -184,6 +206,8 @@ export async function applyRentAdvanceCredits(tx: Tx, actor: Actor, agreementId:
     const apply = Prisma.Decimal.min(due, credit.amount);
     if (apply.lte(0)) continue;
     await tx.paymentAllocation.create({ data: { tenantId: actor.tenantId, paymentId: credit.paymentId, invoiceId, agreementId, targetPeriodStart, amount: apply, kind: "INVOICE" } });
+    // advance (দায়) থেকে receivable এ সরানো; payment বাতিল হলে এটিও উল্টে যায় (sourceId = payment)
+    await postJournal(tx, ledgerActor(actor), { sourceType: "PAYMENT", sourceId: credit.paymentId, description: "Advance applied to invoice", lines: [{ account: "2000", debit: apply, propertyId: invoiceProperty }, { account: "1100", credit: apply, propertyId: invoiceProperty }] });
     const remaining = credit.amount.minus(apply);
     if (remaining.gt(0)) await tx.paymentAllocation.update({ where: { id: credit.id }, data: { amount: remaining } });
     else await tx.paymentAllocation.delete({ where: { id: credit.id } });
@@ -401,6 +425,7 @@ export async function voidInvoice(tx: Tx, actor: TenantActor, invoiceId: string,
     data: { status: "VOID", voidReason: input.reason, voidedAt: new Date(), voidedById: "system" in actor ? null : actor.userId, version: { increment: 1 } },
   });
   if (written.count !== 1) throw versionConflict();
+  await reverseJournalsOf(tx, ledgerActor(actor), { sourceType: "INVOICE_ISSUED", sourceId: invoiceId }, "INVOICE_VOID", input.reason);
   await writeAudit(tx, actor, "invoice.void", "invoice", invoiceId, { before: { status: inv.status }, after: { status: "VOID", reason: input.reason } });
   return getInvoice(tx, actor, invoiceId);
 }

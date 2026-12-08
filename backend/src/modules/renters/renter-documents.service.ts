@@ -4,45 +4,11 @@ import path from "node:path";
 import { AppError } from "../../common/app-error.js";
 import { writeAudit } from "../../common/audit.js";
 import type { TenantActor } from "../../common/tenant-actor.js";
-import { env } from "../../config/env.js";
+import { ALLOWED, MAX_BYTES, diskPath, fail, matchesMagic, removeStoredDocument, safeName } from "../documents/documents.storage.js";
 import type { Prisma } from "@prisma/client";
 import { findScopedRenter } from "./renters.service.js";
 
 type Tx = Prisma.TransactionClient;
-const MAX_BYTES = 10 * 1024 * 1024;
-const ALLOWED = {
-  "application/pdf": { ext: "pdf", kind: "PDF" },
-  "image/jpeg": { ext: "jpg", kind: "JPEG" },
-  "image/png": { ext: "png", kind: "PNG" },
-  "image/webp": { ext: "webp", kind: "WEBP" },
-} as const;
-
-function fail(code: string, detail: string, status = 422): never {
-  throw new AppError(status, code, status === 422 ? "Validation Error" : "Not Found", detail);
-}
-
-function root() { return path.resolve(process.cwd(), env.DOCUMENT_STORAGE_DIR); }
-function diskPath(key: string) {
-  const full = path.resolve(root(), key);
-  if (!full.startsWith(`${root()}${path.sep}`)) fail("ERR_DOCUMENT_NOT_FOUND", "Document not found.", 404);
-  return full;
-}
-
-function safeName(name: string) {
-  let decoded = name;
-  try { decoded = decodeURIComponent(name); } catch { /* keep the original safe fallback */ }
-  const base = path.basename(decoded.replace(/[\\/]/g, "_")).replace(/[\r\n\x00]/g, "").slice(0, 180).trim();
-  return base || "document";
-}
-
-function matchesMagic(mime: string, bytes: Uint8Array) {
-  if (mime === "application/pdf") return bytes.length >= 5 && Buffer.from(bytes.subarray(0, 5)).toString("ascii") === "%PDF-";
-  if (mime === "image/jpeg") return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-  if (mime === "image/png") return Buffer.from(bytes.subarray(0, 8)).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-  if (mime === "image/webp") return bytes.length >= 12 && Buffer.from(bytes.subarray(0, 4)).toString("ascii") === "RIFF" && Buffer.from(bytes.subarray(8, 12)).toString("ascii") === "WEBP";
-  return false;
-}
-
 export async function listRenterDocuments(tx: Tx, actor: TenantActor, renterId: string) {
   await findScopedRenter(tx, actor, renterId);
   const rows = await tx.renterDocument.findMany({
@@ -102,4 +68,4 @@ export async function deleteRenterDocument(tx: Tx, actor: TenantActor, renterId:
 }
 
 export const documentLimits = { maxBytes: MAX_BYTES, mimeTypes: Object.keys(ALLOWED) };
-export async function removeStoredDocument(key: string) { await rm(diskPath(key), { force: true }); }
+export { removeStoredDocument };

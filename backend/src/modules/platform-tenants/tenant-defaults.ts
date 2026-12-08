@@ -52,7 +52,7 @@ const CHARGE_TYPES: {
 ];
 
 // system ledger account (isSystem = true) — অ্যাপের journal posting এগুলোর code এ নির্ভর করে, বদলাবেন না
-const LEDGER_ACCOUNTS: {
+export const LEDGER_ACCOUNTS: {
   code: string;
   name: string;
   type: LedgerAccountType;
