@@ -9,7 +9,7 @@
 
 ## 0. ভার্সন নীতি (গুরুত্বপূর্ণ)
 
-নিচের টেবিলে **major ভার্সন locked**। এই ডকুমেন্ট লেখার সময় (অক্টোবর ২০২৬) যেসব major release স্থিতিশীল ধরা হয়েছে সেগুলো বসানো। exact patch ভার্সন **Phase 0, টাস্ক P0-03 এ** `pnpm install` চালিয়ে `pnpm-lock.yaml` এ লক হবে, এবং `package.json` এ `^` ছাড়া exact ভার্সন (`"next": "16.x.y"`) বসবে। তারপর এই ফাইলের "Locked patch" কলাম আপডেট করতে হবে।
+নিচের টেবিলে **major ভার্সন locked**। exact dependency versions project-specific `frontend/package-lock.json` ও `backend/package-lock.json` এ npm দিয়ে lock হবে।
 **প্রজেক্ট শুরুর দিন প্রতিটির ভার্সন `npm view <pkg> version` দিয়ে একবার যাচাই করুন।** কোনো major এখানকার চেয়ে আলাদা হলে এখানে লিখে মানুষের অনুমোদন নিন, তারপর এগোন।
 
 ---
@@ -21,7 +21,7 @@
 | বিষয় | পছন্দ | Locked major | Locked patch |
 |---|---|---|---|
 | Runtime | Node.js LTS | **24.x** | P0-03 এ পূরণ |
-| Package manager | pnpm | **10.x** | " |
+| Package manager | npm | **11.x** | Installed version verified in this workspace: 11.13.0; committed lockfiles use lockfileVersion 3 |
 | Monorepo | Turborepo | **2.x** | " |
 | ভাষা | TypeScript (`strict: true`) | **5.9+ (5.x)** | " |
 | Lint/Format | ESLint (flat config) + Prettier | ESLint **9.x**, Prettier **3.x** | " |
@@ -96,7 +96,7 @@
 | E2E | Playwright |
 | Component | Testing Library |
 | Load (Phase 5) | k6 |
-| Security | ESLint security rules, `pnpm audit`, Dependabot, Trivy (image) |
+| Security | ESLint security rules, `npm audit`, Dependabot, Trivy (image) |
 
 ---
 
@@ -292,9 +292,12 @@ HTTP → Fastify
 │   └─ testing/                     # factories, tenant fixtures, test DB helpers
 ├─ infra/                           # docker, compose, terraform (later)
 ├─ .github/workflows/
-├─ turbo.json  pnpm-workspace.yaml  package.json  tsconfig.base.json
+├─ frontend/package.json + package-lock.json
+├─ backend/package.json + package-lock.json
 └─ .env.example
 ```
+
+**Package manager:** npm only. Install and run scripts separately from `frontend/` or `backend/` with that directory's committed `package-lock.json`. Never use pnpm/Corepack pnpm or create `pnpm-lock.yaml`.
 
 **নামকরণ:** ফাইল `kebab-case`; কম্পোনেন্ট `PascalCase`; DB `snake_case` (plural টেবিল); enum মান `UPPER_SNAKE`; env `UPPER_SNAKE`।
 **ইমপোর্ট নিয়ম:** `apps/*` শুধু `packages/*` কে ইমপোর্ট করবে, অন্য app কে নয়। `packages/shared` এ কোনো Node/React নির্ভরতা নেই।
@@ -349,7 +352,7 @@ HTTP → Fastify
 ### 5.5 অ্যাবিউজ ও অপারেশন
 - S-40: Rate limit: লগইন, OTP, signup, সব write API (IP + tenant + user)।
 - S-41: Signup এ OTP + bot প্রতিরোধ (Cloudflare Turnstile)।
-- S-42: Dependency আপডেট (Dependabot), `pnpm audit` CI এ ব্লকিং (high+)।
+- S-42: Dependency আপডেট (Dependabot), `npm audit` CI এ ব্লকিং (high+)।
 - S-43: Webhook (V2) HMAC যাচাই, replay window ৫ মিনিট, idempotent।
 - S-44: AI: user ইনপুটে prompt injection ধরে নিন; AI শুধু read-only টুল ও permission-checked; আর্থিক mutation নিষেধ।
 - S-45: Threat model (STRIDE) pilot এর আগে সম্পন্ন; সিদ্ধান্ত `docs/adr/` এ।

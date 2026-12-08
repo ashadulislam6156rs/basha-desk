@@ -36,6 +36,10 @@ const STATUS: Record<string, Record<string, StatusDef>> = {
     OVERDUE: { variant: "danger", icon: AlarmClock, label: ["বকেয়া", "Overdue"] },
     VOID: { variant: "neutral", icon: Ban, label: ["বাতিল", "Void"] },
   },
+  payment: {
+    RECORDED: { variant: "success", icon: CircleCheck, label: ["রেকর্ড হয়েছে", "Recorded"] },
+    VOID: { variant: "neutral", icon: Ban, label: ["বাতিল", "Voided"] },
+  },
   agreement: {
     DRAFT: { variant: "neutral", icon: File, label: ["খসড়া", "Draft"] },
     ACTIVE: { variant: "success", icon: FileCheck, label: ["চলমান", "Active"] },

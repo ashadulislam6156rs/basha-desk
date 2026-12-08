@@ -12,11 +12,11 @@
 
 - [ ] P0-01 — GitHub repo, `main` ব্রাঞ্চ প্রোটেকশন, PR টেমপ্লেট (Req ID ফিল্ডসহ) · Done when: PR ছাড়া `main` এ push বন্ধ
 - [ ] P0-02 — `docs/` ও `CLAUDE.md`, `.cursorrules` কমিট · Done when: ৮টি ফাইল repo তে আছে
-- [ ] P0-03 — pnpm workspace + Turborepo স্ক্যাফোল্ড (`apps/web, apps/api, apps/worker, packages/{db,shared,ui,config,testing}`); প্রতিটি ডিপেন্ডেন্সি `npm view` দিয়ে যাচাই করে **exact ভার্সন** লক; `04_TRD.md` এর "Locked patch" কলাম পূরণ · Done when: `pnpm install && pnpm build` সফল
+- [ ] P0-03 — npm dependency setup for the separate `frontend/` and `backend/` projects; dependencies and scripts must use their committed `package-lock.json` files · Done when: `npm ci` succeeds in both projects and each project's documented build succeeds
 - [ ] P0-04 — TypeScript strict কনফিগ (`tsconfig.base.json`), ESLint flat config, Prettier, Husky + lint-staged, commitlint · Done when: ইচ্ছাকৃত লিন্ট ভুলে commit ব্লক
 - [ ] P0-05 — `infra/docker-compose.yml` (postgres 17, redis, minio, mailpit) · Done when: `docker compose up` এ সব healthy
 - [ ] P0-06 — `.env.example` ও Zod env validation (`packages/shared/env`) · Done when: কী না থাকলে app boot ব্যর্থ
-- [ ] P0-07 — GitHub Actions CI: install, lint, typecheck, unit, build, `pnpm audit --audit-level=high` · Done when: খালি PR এ CI সবুজ
+- [ ] P0-07 — GitHub Actions CI: install, lint, typecheck, unit, build, `npm audit --audit-level=high` · Done when: খালি PR এ CI সবুজ
 - [ ] P0-08 — ADR ০০০১: hosting runtime বাছাই (Fly/Railway/ECS) ও ADR ০০০২: SMS provider ও ADR ০০০৩: PDF লাইব্রেরি · Done when: `docs/adr/` এ তিনটি ফাইল ও `04_TRD.md` আপডেট
 - [ ] P0-09 — `packages/shared`: money utils (decimal), error codes, ID utils (UUIDv7), Result/DomainError · Done when: unit টেস্ট (rounding half-up সহ) পাস
 - [ ] P0-10 — `packages/testing`: Testcontainers Postgres helper, tenant factory (`createTenant()`, `createUser()`), DB reset · Done when: নমুনা integration টেস্ট চলে
@@ -27,7 +27,7 @@
 ## Phase 1 — Database ও Auth
 
 ### 1A. Database
-- [ ] P1-01 — `packages/db` Drizzle সেটআপ + `drizzle-kit` কনফিগ + migration runner (`app_migrator` রোলে) · Done when: `pnpm db:migrate` খালি DB তে চলে
+- [ ] P1-01 — Prisma database setup + migration runner (`app_migrator` রোলে) · Done when: `npm run db:migrate` খালি DB তে চলে
 - [ ] P1-02 — Migration 0001: extensions (`pgcrypto citext pg_trgm btree_gist`) + DB রোল (`app_migrator app_user app_worker app_platform`) + GRANT · Done when: রোল তালিকা `\du` তে
 - [ ] P1-03 — Migration 0002: সব enum (`05_Schema.md §0.2`) · Done when: সব enum তৈরি
 - [ ] P1-04 — Migration 0003: control-plane (`plans, plan_entitlements, tenants, tenant_domains, reserved_slugs, slug_reservations, subscriptions, platform_invoices, platform_payments, platform_users, platform_sessions, platform_mfa, support_access_grants, platform_audit_logs, tenant_usage_counters`) · Done when: টেবিল ও constraint স্কিমার সাথে মেলে
@@ -154,7 +154,7 @@
 - [ ] P4-03 — Entitlement bypass টেস্ট (UI লুকানো বাইপাস করে সরাসরি API) · Done when: ব্যাকএন্ড ব্লক করে
 - [ ] P4-04 — Rate limit/brute-force/OTP abuse টেস্ট · Done when: সীমা কার্যকর
 - [ ] P4-05 — XSS/CSV-injection/ফাইল-টাইপ ছদ্মবেশ টেস্ট · Done when: সব নিষ্ক্রিয়
-- [ ] P4-06 — Security headers/CSP চেক, `pnpm audit`, Trivy, secret scan (gitleaks) CI · Done when: ব্লকিং চেক সবুজ
+- [ ] P4-06 — Security headers/CSP চেক, `npm audit`, Trivy, secret scan (gitleaks) CI · Done when: ব্লকিং চেক সবুজ
 - [ ] P4-07 — STRIDE threat model সম্পূর্ণ ও `docs/adr/` এ · Done when: ঝুঁকি-তালিকা ও প্রতিকার লেখা
 
 ### 4B. আর্থিক এজ-কেস
