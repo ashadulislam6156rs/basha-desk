@@ -18,6 +18,12 @@ function smtpTransport() {
   };
 }
 
+/** সাধারণ ইমেইল (notification worker ব্যবহার করে)। SMTP কনফিগার না থাকলে throw করে। */
+export async function sendPlainEmail(input: { to: string; subject: string; text: string }) {
+  const { transport, from } = smtpTransport();
+  await transport.sendMail({ from, to: input.to, subject: input.subject, text: input.text, html: `<main style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#183330"><h2 style="color:#114f4d">${escapeHtml(input.subject)}</h2><p style="white-space:pre-line">${escapeHtml(input.text)}</p></main>` });
+}
+
 export async function sendPlatformVerificationEmail(input: { email: string; name: string; roleName: string; url: string }) {
   const { transport, from } = smtpTransport();
   await transport.sendMail({

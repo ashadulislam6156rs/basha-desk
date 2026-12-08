@@ -1,7 +1,8 @@
 "use client";
 
-import { ChevronDown, LogOut, Menu, MoreHorizontal, UserRound } from "lucide-react";
+import { ChevronDown, LogOut, Menu, MoreHorizontal, PanelLeftClose, PanelLeftOpen, UserRound } from "lucide-react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -34,6 +35,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   const { profile, user, tenant, membership, permissions, isLoading, error, refetchProfile, logout, isLoggingOut } = useWorkspace();
   const queryClient = useQueryClient();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   // Shell সবসময় বাংলায় render হয়; English এ Google Translate অনুবাদ করে।
   const language: AppLocale = SOURCE_LANGUAGE;
 
@@ -74,10 +76,10 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
 
   const userBlock = (
     <div className="border-t border-sidebar-border p-3">
-      <p className="truncate px-3 text-sm font-semibold">{user?.name}</p>
-      <p className="truncate px-3 text-xs text-muted-foreground">{user?.email ?? user?.phone}</p>
-      <Button variant="ghost" className="mt-2 w-full justify-start" onClick={handleLogout} disabled={isLoggingOut}>
-        <LogOut aria-hidden="true" /> {pick(language, "লগআউট", "Log out")}
+      <p className={cn("truncate px-3 text-sm font-semibold", sidebarCollapsed && "sr-only")}>{user?.name}</p>
+      <p className={cn("truncate px-3 text-xs text-muted-foreground", sidebarCollapsed && "sr-only")}>{user?.email ?? user?.phone}</p>
+      <Button variant="ghost" className={cn("mt-2 w-full", sidebarCollapsed ? "justify-center px-0" : "justify-start")} title={sidebarCollapsed ? "Log out" : undefined} onClick={handleLogout} disabled={isLoggingOut}>
+        <LogOut aria-hidden="true" /> <span className={sidebarCollapsed ? "sr-only" : ""}>{pick(language, "লগআউট", "Log out")}</span>
       </Button>
     </div>
   );
@@ -85,19 +87,21 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen bg-muted/40">
       <GoogleTranslate />
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 border-r border-sidebar-border bg-sidebar lg:flex lg:flex-col">
-        <div className="flex h-16 items-center px-6">
+      <aside className={cn("fixed inset-y-0 left-0 z-20 hidden border-r border-sidebar-border bg-sidebar lg:flex lg:flex-col", sidebarCollapsed ? "w-[4.5rem]" : "w-64")}>
+        <div className={cn("flex h-16 items-center", sidebarCollapsed ? "justify-center px-2" : "px-6")}>
           <Link href="/dashboard" aria-label="ড্যাশবোর্ড">
-            <BrandLogo className="w-36" />
+            <BrandLogo className={cn("w-36", sidebarCollapsed && "hidden")} />
+            <Image src="/assets/logos/basha-desk-favicon.png" alt="Basha Desk" width={36} height={36} className={cn("size-9 object-contain", !sidebarCollapsed && "hidden")} />
           </Link>
         </div>
-        <NavList items={nav} pathname={pathname} language={language} />
+        <NavList items={nav} pathname={pathname} language={language} collapsed={sidebarCollapsed} />
         {userBlock}
       </aside>
 
-      <div className="lg:pl-64">
+      <div className={cn(sidebarCollapsed ? "lg:pl-[4.5rem]" : "lg:pl-64")}>
         <header className="sticky top-0 z-10 flex h-16 items-center justify-between gap-3 border-b border-border bg-background/95 px-4 backdrop-blur sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
+            <Button variant="outline" size="icon-lg" className="hidden lg:inline-flex" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setSidebarCollapsed((collapsed) => !collapsed)}>{sidebarCollapsed ? <PanelLeftOpen aria-hidden="true" /> : <PanelLeftClose aria-hidden="true" />}</Button>
             <Button variant="ghost" size="icon" className="lg:hidden" aria-label={pick(language, "মেনু খুলুন", "Open menu")} onClick={() => setMoreOpen(true)}>
               <Menu aria-hidden="true" />
             </Button>
@@ -151,7 +155,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             aria-current={isActive(pathname, href) ? "page" : undefined}
             className={cn("flex flex-col items-center gap-0.5 py-2 text-[11px]", isActive(pathname, href) ? "font-semibold text-primary" : "text-muted-foreground")}
           >
-            <Icon aria-hidden="true" className="size-5" />
+            <Icon aria-hidden="true" className="size-5 shrink-0" />
             <span className="truncate">{pick(language, label, labelEn)}</span>
           </Link>
         ))}
@@ -176,9 +180,9 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   );
 }
 
-function NavList({ items, pathname, language, onNavigate }: { items: NavItem[]; pathname: string; language: AppLocale; onNavigate?: () => void }) {
+function NavList({ items, pathname, language, onNavigate, collapsed = false }: { items: NavItem[]; pathname: string; language: AppLocale; onNavigate?: () => void; collapsed?: boolean }) {
   return (
-    <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label={pick(language, "মূল নেভিগেশন", "Main navigation")}>
+    <nav className={cn("flex-1 space-y-1 px-3 py-4", collapsed ? "overflow-visible" : "overflow-y-auto")} aria-label={pick(language, "মূল নেভিগেশন", "Main navigation")}>
       {items.map(({ label, labelEn, href, icon: Icon }) => {
         const active = isActive(pathname, href);
         return (
@@ -187,13 +191,16 @@ function NavList({ items, pathname, language, onNavigate }: { items: NavItem[]; 
             href={href}
             onClick={onNavigate}
             aria-current={active ? "page" : undefined}
+            data-tooltip={collapsed ? pick(language, label, labelEn) : undefined}
             className={cn(
-              "flex h-11 items-center gap-3 rounded-lg px-3",
+              "group/sidebar-item relative flex h-11 items-center rounded-lg",
+              collapsed && "before:pointer-events-none before:absolute before:left-[calc(100%+0.5rem)] before:top-1/2 before:z-50 before:-translate-y-1/2 before:rounded-md before:bg-slate-900 before:px-2.5 before:py-1.5 before:text-xs before:font-medium before:whitespace-nowrap before:text-white before:shadow-lg before:content-[attr(data-tooltip)] before:opacity-0 before:transition-opacity hover:before:opacity-100 focus-visible:before:opacity-100 after:pointer-events-none after:absolute after:left-[calc(100%+0.125rem)] after:top-1/2 after:z-50 after:-translate-y-1/2 after:border-y-[5px] after:border-y-transparent after:border-r-[6px] after:border-r-slate-900 after:content-[''] after:opacity-0 hover:after:opacity-100 focus-visible:after:opacity-100",
+              collapsed ? "justify-center px-0" : "gap-3 px-3",
               active ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground" : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
             )}
           >
-            <Icon aria-hidden="true" className="size-5" />
-            <span className="truncate">{pick(language, label, labelEn)}</span>
+            <Icon aria-hidden="true" className="size-5 shrink-0" />
+            <span className={cn("truncate", collapsed && "sr-only")}>{pick(language, label, labelEn)}</span>
           </Link>
         );
       })}

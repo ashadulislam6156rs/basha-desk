@@ -9,6 +9,7 @@ import { AppError } from "../../common/app-error.js";
 import { writeAudit } from "../../common/audit.js";
 import { type ListQuery, paginationMeta } from "../../common/list-query.js";
 import { canAccessProperty, scopedPropertyIds, type TenantActor } from "../../common/tenant-actor.js";
+import { postDepositJournal } from "../ledger/ledger.service.js";
 import { findScopedRenter } from "../renters/renters.service.js";
 import { dateOnly, formatAgreementNumber, nextAgreementStatus, type AgreementAction, type AgreementStatus } from "./agreement-status.js";
 import type {
@@ -527,7 +528,7 @@ async function addDepositTxn(
     const taken = await tx.deposit.updateMany({ where: { id: depositId, balance: { gte: input.amount } }, data: { balance: { decrement: input.amount } } });
     if (taken.count !== 1) throw new AppError(409, "ERR_DEPOSIT_INSUFFICIENT", "Conflict", "The deposit balance is lower than this amount.");
   }
-  return tx.depositTransaction.create({
+  const txn = await tx.depositTransaction.create({
     data: {
       tenantId: actor.tenantId,
       depositId,
@@ -539,6 +540,9 @@ async function addDepositTxn(
       createdById: actor.userId,
     },
   });
+  const owner = await tx.deposit.findUniqueOrThrow({ where: { id: depositId }, select: { agreement: { select: { propertyId: true } } } });
+  await postDepositJournal(tx, actor, { txnId: txn.id, type: input.type, amount: input.amount, method: txn.method, propertyId: owner.agreement.propertyId });
+  return txn;
 }
 
 export async function getDeposit(tx: Tx, actor: TenantActor, agreementId: string) {

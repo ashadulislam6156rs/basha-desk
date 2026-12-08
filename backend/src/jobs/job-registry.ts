@@ -2,6 +2,8 @@ import { Prisma } from "@prisma/client";
 import { AppError } from "../common/app-error.js";
 import { prisma } from "../db/prisma.js";
 import { generateMonthlyInvoices, markOverdueInvoices } from "./billing.job.js";
+import { backfillLedger } from "./ledger-backfill.job.js";
+import { sendQueuedNotifications } from "./notifications.job.js";
 import { rotateNidKeys } from "./rotate-nid-keys.job.js";
 import { runSubscriptionLifecycle } from "./subscription-lifecycle.job.js";
 
@@ -10,6 +12,8 @@ export const JOBS = {
   "rotate-nid-keys": () => rotateNidKeys(),
   "generate-monthly-invoices": () => generateMonthlyInvoices(),
   "mark-overdue": () => markOverdueInvoices(),
+  "send-notifications": () => sendQueuedNotifications(),
+  "backfill-ledger": () => backfillLedger(),
 } as const;
 export type JobName = keyof typeof JOBS;
 export const OPS_RETRYABLE_JOBS: JobName[] = ["subscription-lifecycle", "generate-monthly-invoices", "mark-overdue"];
