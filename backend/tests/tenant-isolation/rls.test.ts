@@ -15,6 +15,7 @@ const CONTROL_PLANE = new Set([
   "support_access_grants",
   "platform_audit_logs",
   "tenant_usage_counters",
+  "offer_redemptions",
 ]);
 
 /** দুই tenant, প্রত্যেকের একটা user ও property। */

@@ -8,6 +8,10 @@ export type WorkspacePlatformInvoice = {
   periodStart: string;
   periodEnd: string;
   amount: string;
+  subtotal: string;
+  discountAmount: string;
+  offerName: string | null;
+  offerCode: string | null;
   currency: string;
   status: "DRAFT" | "ISSUED" | "PAID" | "VOID";
   dueDate: string;
@@ -25,9 +29,17 @@ export type WorkspaceSubscriptionInfo = {
     plan: { code: string; nameBn: string; nameEn: string; priceMonthly: string | null; currency: string; planEntitlementsByPlan: WorkspacePlanEntitlement[] };
   };
   invoices: WorkspacePlatformInvoice[];
+  offers: {
+    applied: Array<{ id: string; status: "ACTIVE" | "EXHAUSTED"; monthsUsed: number; discountTotal: string; name: string; description: string | null; type: "PERCENT" | "FIXED"; value: string; duration: "ONCE" | "MONTHS" | "FOREVER"; durationMonths: number | null; endsAt: string | null }>;
+    available: Array<{ id: string; name: string; description: string | null; type: "PERCENT" | "FIXED"; value: string; duration: "ONCE" | "MONTHS" | "FOREVER"; durationMonths: number | null; endsAt: string | null }>;
+  };
 };
 
 export async function getWorkspaceSubscription() {
   const response = await apiClient.get<WorkspaceSubscriptionInfo>("/subscription");
   return response.data;
+}
+export async function redeemPromoCode(code: string) {
+  const response = await apiClient.post<{ offer: { name: string } }>("/subscription/offers/redeem", { code });
+  return response.data.offer;
 }

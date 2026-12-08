@@ -6,6 +6,8 @@ import { AppError } from "../../common/app-error.js";
 import { type ListQuery, paginationMeta } from "../../common/list-query.js";
 import { env } from "../../config/env.js";
 import { prisma } from "../../db/prisma.js";
+import { computeDiscount, normalizeCode } from "./offer-calc.js";
+import { claimOffer, priceInvoice, recordRedemptionUse, reverseRedemptionUse } from "./offers.service.js";
 import { accessState, addDays, addMonths, type LiveSubscriptionStatus } from "./subscription-lifecycle.js";
 
 export type PlatformActor = { platformUserId: string; ip?: string; requestId: string };
@@ -16,6 +18,9 @@ export const CreatePlatformInvoiceSchema = z.object({
   // না দিলে plan.priceMonthly × months (Enterprise এ দাম নেই, তাই সেখানে বাধ্যতামূলক)
   amount: z.coerce.number().positive().max(10_000_000).optional(),
   dueInDays: z.coerce.number().int().min(0).max(60).default(7),
+  // অফার: promoCode দিলে ওয়ার্কস্পেসে যুক্ত হয়ে ছাড় পায়; skipOffers=true হলে কোনো ছাড় নয়
+  promoCode: z.string().trim().max(40).optional(),
+  skipOffers: z.boolean().default(false),
 });
 export type CreatePlatformInvoiceInput = z.infer<typeof CreatePlatformInvoiceSchema>;
 
@@ -84,7 +89,37 @@ export async function listPlatformInvoices(
  * পরের মেয়াদের invoice। মেয়াদ শুরু = বর্তমান মেয়াদ/trial যেদিন শেষ (grace এর মধ্যে হলেও),
  * grace পার হয়ে গেলে আজ থেকে (suspend থাকা সময়ের টাকা নেওয়া হয় না)।
  */
+/** ইনভয়েস তৈরির আগে দাম + ছাড়ের প্রিভিউ (কিছু লেখে না; promoCode থাকলে শুধু যাচাই করে) */
+export async function previewPlatformInvoice(input: CreatePlatformInvoiceInput) {
+  const subscription = await prisma.subscription.findFirst({
+    where: { tenantId: input.tenantId, ...LIVE }, orderBy: { createdAt: "desc" }, include: { plan: true },
+  });
+  if (!subscription) throw new AppError(409, "ERR_SUBSCRIPTION_INACTIVE", "Conflict", "This tenant has no live subscription to bill.");
+  const subtotal = input.amount ?? (subscription.plan.priceMonthly ? Number(subscription.plan.priceMonthly) * input.months : null);
+  if (!subtotal) throw new AppError(422, "ERR_AMOUNT_REQUIRED", "Validation Error", "This plan has no list price; provide an amount.");
+  const priced = await prisma.$transaction(async (tx) => {
+    const base = { tenantId: input.tenantId, subscriptionId: subscription.id, planId: subscription.planId, subtotal, months: input.months, now: new Date(), skipOffers: input.skipOffers };
+    if (input.promoCode && !input.skipOffers) {
+      // প্রিভিউতে promo কোডটি সত্যিই যুক্ত করা যাবে কি না দেখাতে: এখানে লেখা হয় না — শুধু কোডের অফার সরাসরি হিসাব
+      const offer = await tx.offer.findFirst({ where: { code: normalizeCode(input.promoCode) } });
+      if (!offer) throw new AppError(404, "ERR_OFFER_NOT_FOUND", "Not Found", "This promo code is not valid.");
+      const { computeDiscount } = await import("./offer-calc.js");
+      const r = computeDiscount({ type: offer.type, value: Number(offer.value), duration: offer.duration, durationMonths: offer.durationMonths }, subtotal, input.months, 0);
+      const normal = await priceInvoice(tx, { ...base, commit: false });
+      if (normal.discount >= r.discount) return normal;
+      return { subtotal, discount: r.discount, discountMonths: r.discountMonths, total: Math.round((subtotal - r.discount) * 100) / 100, offer: { id: offer.id, name: offer.name, code: offer.code, redemptionId: null, source: "CODE" }, redemptionId: null };
+    }
+    return priceInvoice(tx, { ...base, commit: false });
+  });
+  return { ...priced, currency: subscription.plan.currency, months: input.months };
+}
+
 export async function createPlatformInvoice(input: CreatePlatformInvoiceInput, actor: PlatformActor) {
+  // promo কোড থাকলে আগে ওয়ার্কস্পেসে যুক্ত (claim) — ব্যর্থ হলে ইনভয়েসই হয় না
+  if (input.promoCode && !input.skipOffers) {
+    try { await claimOffer(input.tenantId, { code: input.promoCode }, "ADMIN", { platformUserId: actor.platformUserId, ip: actor.ip, requestId: actor.requestId }); }
+    catch (error) { if (!(error instanceof AppError && error.code === "ERR_OFFER_ALREADY_USED")) throw error; }
+  }
   return prisma.$transaction(async (tx) => {
     const subscription = await tx.subscription.findFirst({
       where: { tenantId: input.tenantId, ...LIVE },
@@ -102,14 +137,22 @@ export async function createPlatformInvoice(input: CreatePlatformInvoiceInput, a
       throw new AppError(409, "ERR_INVOICE_OPEN", "Conflict", `Invoice ${open.number} is still unpaid. Mark it paid or void it first.`);
     }
 
-    const amount =
+    const subtotal =
       input.amount ??
       (subscription.plan.priceMonthly ? Number(subscription.plan.priceMonthly) * input.months : null);
-    if (!amount) {
+    if (!subtotal) {
       throw new AppError(422, "ERR_AMOUNT_REQUIRED", "Validation Error", "This plan has no list price; provide an amount.");
     }
 
     const now = new Date();
+    const priced = await priceInvoice(tx, {
+      tenantId: input.tenantId, subscriptionId: subscription.id, planId: subscription.planId,
+      subtotal, months: input.months, now, commit: true, skipOffers: input.skipOffers,
+    });
+    const amount = priced.total;
+    if (amount <= 0) {
+      throw new AppError(422, "ERR_AMOUNT_ZERO", "Validation Error", "The discount covers the whole invoice. Reduce the offer value or bill a custom amount.");
+    }
     const access = accessState(
       { ...subscription, status: subscription.status as LiveSubscriptionStatus },
       now,
@@ -127,12 +170,19 @@ export async function createPlatformInvoice(input: CreatePlatformInvoiceInput, a
         periodStart,
         periodEnd,
         amount: new Prisma.Decimal(amount.toFixed(2)),
+        subtotal: new Prisma.Decimal(subtotal.toFixed(2)),
+        discountAmount: new Prisma.Decimal(priced.discount.toFixed(2)),
+        discountMonths: priced.discountMonths,
+        offerRedemptionId: priced.redemptionId,
+        offerName: priced.offer?.name ?? null,
+        offerCode: priced.offer?.code ?? null,
         currency: subscription.plan.currency,
         status: "ISSUED",
         issuedAt: now,
         dueDate: dateOnly(addDays(now, input.dueInDays)),
       },
     });
+    if (priced.redemptionId) await recordRedemptionUse(tx, priced.redemptionId, priced.discount, priced.discountMonths);
     await tx.platformAuditLog.create({
       data: {
         platformUserId: actor.platformUserId,
@@ -140,7 +190,7 @@ export async function createPlatformInvoice(input: CreatePlatformInvoiceInput, a
         action: "platform.invoice.issue",
         entityType: "platform_invoice",
         entityId: invoice.id,
-        after: { number: invoice.number, amount: invoice.amount.toString(), months: input.months, planCode: subscription.plan.code },
+        after: { number: invoice.number, amount: invoice.amount.toString(), subtotal, discount: priced.discount, offer: priced.offer?.name ?? null, months: input.months, planCode: subscription.plan.code },
         ip: actor.ip,
         requestId: actor.requestId,
       },
@@ -227,7 +277,8 @@ export async function voidPlatformInvoice(invoiceId: string, reason: string, act
     if (voided.count !== 1) {
       throw new AppError(409, "ERR_INVOICE_STATE", "Conflict", "Only DRAFT or ISSUED invoices can be voided.");
     }
-    const invoice = await tx.platformInvoice.findUniqueOrThrow({ where: { id: invoiceId }, select: { tenantId: true, number: true } });
+    const invoice = await tx.platformInvoice.findUniqueOrThrow({ where: { id: invoiceId }, select: { tenantId: true, number: true, offerRedemptionId: true, discountAmount: true, discountMonths: true } });
+    await reverseRedemptionUse(tx, invoice);
     await tx.platformAuditLog.create({
       data: {
         platformUserId: actor.platformUserId,

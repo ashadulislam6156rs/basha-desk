@@ -1,8 +1,11 @@
 import { Router, type RequestHandler } from "express";
+import { z } from "zod";
 import { AppError } from "../../common/app-error.js";
 import { tenantHandler } from "../../common/tenant-handler.js";
 import { resolveTenantContext } from "../../middleware/tenant-context.js";
-import { requireTenantSession } from "../auth/auth.middleware.js";
+import { requireTenantSession, requireTrustedOrigin } from "../auth/auth.middleware.js";
+import { claimOffer, workspaceOffers } from "../platform-billing/offers.service.js";
+import { rateLimit } from "express-rate-limit";
 
 export const workspaceSubscriptionRouter = Router();
 workspaceSubscriptionRouter.use((_request, response, next) => {
@@ -53,6 +56,23 @@ workspaceSubscriptionRouter.get(
         },
       }),
     ]);
-    return { tenant, subscription, invoices };
+    return { tenant, subscription, invoices, offers: await workspaceOffers(actor.tenantId) };
   }, { raw: true }),
+);
+
+// প্রোমো কোড বসানো (শুধু OWNER)। কোড আন্দাজ ঠেকাতে কড়া rate limit
+const redeemLimit = rateLimit({
+  windowMs: 10 * 60 * 1000, limit: 10, standardHeaders: "draft-8", legacyHeaders: false,
+  handler: (_request, response) => { response.status(429).json({ title: "Too Many Requests", status: 429, detail: "Too many attempts. Please try again later.", code: "ERR_RATE_LIMITED" }); },
+});
+workspaceSubscriptionRouter.post(
+  "/offers/redeem",
+  requireTrustedOrigin,
+  redeemLimit,
+  requireWorkspaceOwner,
+  async (request, response) => {
+    const { code } = z.object({ code: z.string().trim().min(3).max(40) }).parse(request.body);
+    const result = await claimOffer(response.locals.tenantContext.id, { code }, "CODE", { platformUserId: null, ip: request.ip, requestId: String(request.id) });
+    response.status(201).json({ offer: { name: result.offer.name } });
+  },
 );

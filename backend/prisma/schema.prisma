@@ -78,6 +78,29 @@ enum PlatformInvoiceStatus {
   @@map("platform_invoice_status")
 }
 
+enum OfferType {
+  PERCENT
+  FIXED
+
+  @@map("offer_type")
+}
+
+enum OfferDuration {
+  ONCE
+  MONTHS
+  FOREVER
+
+  @@map("offer_duration")
+}
+
+enum OfferRedemptionStatus {
+  ACTIVE
+  EXHAUSTED
+  REVOKED
+
+  @@map("offer_redemption_status")
+}
+
 enum BlogPostStatus {
   DRAFT
   PUBLISHED
@@ -354,6 +377,7 @@ model Plan {
 
   planEntitlementsByPlan PlanEntitlement[] @relation("PlanEntitlement_plan")
   subscriptionsByPlan Subscription[] @relation("Subscription_plan")
+  offerPlans OfferPlan[]
 
   @@map("plans")
 }
@@ -393,6 +417,7 @@ model Tenant {
   tenantDomains TenantDomain[] @relation("TenantDomain_tenant")
   subscriptions Subscription[] @relation("Subscription_tenant")
   platformInvoices PlatformInvoice[] @relation("PlatformInvoice_tenant")
+  offerRedemptions OfferRedemption[]
   platformPayments PlatformPayment[] @relation("PlatformPayment_tenant")
   supportAccessGrants SupportAccessGrant[] @relation("SupportAccessGrant_tenant")
   tenantUsageCounters TenantUsageCounter[] @relation("TenantUsageCounter_tenant")
@@ -702,6 +727,7 @@ model Subscription {
   tenant Tenant @relation("Subscription_tenant", fields: [tenantId], references: [id], onDelete: Restrict)
   plan Plan @relation("Subscription_plan", fields: [planId], references: [id], onDelete: Restrict)
   platformInvoicesBySubscription PlatformInvoice[] @relation("PlatformInvoice_subscription")
+  offerRedemptions OfferRedemption[]
 
   @@index([tenantId])
   @@map("subscriptions")
@@ -714,7 +740,14 @@ model PlatformInvoice {
   number String @unique
   periodStart DateTime @db.Date @map("period_start")
   periodEnd DateTime @db.Date @map("period_end")
+  // amount = পরিশোধযোগ্য মোট (subtotal − discountAmount)
   amount Decimal @db.Decimal(14, 2)
+  subtotal Decimal @default(0) @db.Decimal(14, 2)
+  discountAmount Decimal @default(0) @db.Decimal(14, 2) @map("discount_amount")
+  discountMonths Int @default(0) @map("discount_months")
+  offerRedemptionId String? @db.Uuid @map("offer_redemption_id")
+  offerName String? @map("offer_name")
+  offerCode String? @map("offer_code")
   currency String @default("BDT") @db.Char(3)
   status PlatformInvoiceStatus @default(DRAFT)
   dueDate DateTime @db.Date @map("due_date")
@@ -725,6 +758,7 @@ model PlatformInvoice {
 
   tenant Tenant @relation("PlatformInvoice_tenant", fields: [tenantId], references: [id], onDelete: Restrict)
   subscription Subscription @relation("PlatformInvoice_subscription", fields: [subscriptionId], references: [id], onDelete: Restrict)
+  offerRedemption OfferRedemption? @relation(fields: [offerRedemptionId], references: [id], onDelete: Restrict)
   platformPaymentsByPlatformInvoice PlatformPayment[] @relation("PlatformPayment_platformInvoice")
 
   @@map("platform_invoices")
@@ -2007,4 +2041,67 @@ model AiMessage {
 
   @@unique([tenantId, id])
   @@map("ai_messages")
+}
+
+// ---- অফার / ক্যাম্পেইন (প্ল্যাটফর্ম সাবস্ক্রিপশন ছাড়) ----
+
+model Offer {
+  id String @id @default(uuid(7)) @db.Uuid
+  name String
+  description String?
+  // প্রোমো কোড (ঐচ্ছিক, বড় হাতের)। autoApply=true হলে কোড লাগে না
+  code String? @unique
+  type OfferType
+  value Decimal @db.Decimal(14, 2)
+  duration OfferDuration @default(ONCE)
+  durationMonths Int? @map("duration_months")
+  autoApply Boolean @default(false) @map("auto_apply")
+  startsAt DateTime @map("starts_at") @db.Timestamptz(6)
+  endsAt DateTime? @map("ends_at") @db.Timestamptz(6)
+  maxRedemptions Int? @map("max_redemptions")
+  perTenantLimit Int @default(1) @map("per_tenant_limit")
+  isActive Boolean @default(true) @map("is_active")
+  createdById String? @map("created_by_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  plans OfferPlan[]
+  redemptions OfferRedemption[]
+
+  @@index([isActive, startsAt, endsAt])
+  @@map("offers")
+}
+
+model OfferPlan {
+  offerId String @map("offer_id") @db.Uuid
+  planId String @map("plan_id") @db.Uuid
+
+  offer Offer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  plan Plan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@id([offerId, planId])
+  @@map("offer_plans")
+}
+
+model OfferRedemption {
+  id String @id @default(uuid(7)) @db.Uuid
+  offerId String @map("offer_id") @db.Uuid
+  tenantId String @map("tenant_id") @db.Uuid
+  subscriptionId String @map("subscription_id") @db.Uuid
+  source String // AUTO | CODE | ADMIN
+  status OfferRedemptionStatus @default(ACTIVE)
+  monthsUsed Int @default(0) @map("months_used")
+  discountTotal Decimal @default(0) @map("discount_total") @db.Decimal(14, 2)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  offer Offer @relation(fields: [offerId], references: [id], onDelete: Restrict)
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  invoices PlatformInvoice[]
+
+  @@unique([offerId, subscriptionId])
+  @@index([tenantId])
+  @@index([offerId, status])
+  @@map("offer_redemptions")
 }

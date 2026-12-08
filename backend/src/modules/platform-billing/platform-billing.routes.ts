@@ -5,12 +5,14 @@ import { AppError } from "../../common/app-error.js";
 import { parseListQuery } from "../../common/list-query.js";
 import { env } from "../../config/env.js";
 import { prisma } from "../../db/prisma.js";
+import { claimOffer, createOffer, listOffers, listRedemptions, OfferInput, revokeRedemption, setOfferActive, updateOffer } from "./offers.service.js";
 import {
   CreatePlatformInvoiceSchema,
   createPlatformInvoice,
   listPlatformInvoices,
   MarkPaidSchema,
   markPlatformInvoicePaid,
+  previewPlatformInvoice,
   voidPlatformInvoice,
   type PlatformActor,
 } from "./platform-billing.service.js";
@@ -118,4 +120,41 @@ platformBillingRouter.post("/invoices/:id/mark-paid", async (request, response) 
 platformBillingRouter.post("/invoices/:id/void", async (request, response) => {
   const { reason } = z.object({ reason: z.string().trim().min(3).max(500) }).parse(request.body);
   response.json(await voidPlatformInvoice(invoiceId(request), reason, actorOf(request, response)));
+});
+
+platformBillingRouter.post("/invoices/preview", async (request, response) => {
+  response.json(await previewPlatformInvoice(CreatePlatformInvoiceSchema.parse(request.body)));
+});
+
+// ---- অফার / ক্যাম্পেইন ----
+const offerId = (request: Request) => z.string().uuid().parse(request.params.id);
+
+platformBillingRouter.get("/offers", async (_request, response) => {
+  response.json({ data: await listOffers() });
+});
+platformBillingRouter.post("/offers", async (request, response) => {
+  const offer = await createOffer(OfferInput.parse(request.body), actorOf(request, response));
+  response.status(201).json({ offer });
+});
+platformBillingRouter.patch("/offers/:id", async (request, response) => {
+  const offer = await updateOffer(offerId(request), OfferInput.parse(request.body), actorOf(request, response));
+  response.json({ offer });
+});
+platformBillingRouter.post("/offers/:id/active", async (request, response) => {
+  const { isActive } = z.object({ isActive: z.boolean() }).parse(request.body);
+  response.json(await setOfferActive(offerId(request), isActive, actorOf(request, response)));
+});
+platformBillingRouter.get("/offers/:id/redemptions", async (request, response) => {
+  response.json({ data: await listRedemptions(offerId(request)) });
+});
+platformBillingRouter.post("/offer-redemptions/:id/revoke", async (request, response) => {
+  response.json(await revokeRedemption(z.string().uuid().parse(request.params.id), actorOf(request, response)));
+});
+// অ্যাডমিন সরাসরি কোনো ওয়ার্কস্পেসে অফার বসাতে পারে (পরের ইনভয়েসে ছাড় পাবে)
+platformBillingRouter.post("/tenants/:tenantId/offers", async (request, response) => {
+  const tenantId = z.string().uuid().parse(request.params.tenantId);
+  const { offerId: chosen } = z.object({ offerId: z.string().uuid() }).parse(request.body);
+  const actor = actorOf(request, response);
+  const result = await claimOffer(tenantId, { offerId: chosen }, "ADMIN", { platformUserId: actor.platformUserId, ip: actor.ip, requestId: actor.requestId });
+  response.status(201).json({ redemption: result.redemption });
 });

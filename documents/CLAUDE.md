@@ -23,7 +23,7 @@ If a file is missing or unreadable, **stop and tell the human**. Do not guess.
 2. Restate the task, its `Req` IDs and its `Done when` criterion in 2-3 lines.
 3. Plan briefly (files to touch, tests to write). For anything touching money, auth, RLS or migrations, show the plan first and wait for approval.
 4. Implement in small steps. Write the tests **with** the code, not after.
-5. Run: `pnpm lint && pnpm typecheck && pnpm test` (and `pnpm test:tenant-isolation` / `pnpm test:invariants` when relevant). Fix failures; never disable or skip a test to make it pass.
+5. Use **npm only**. This repository has separate `frontend/` and `backend/` npm projects with committed `package-lock.json` files. Never run pnpm, Corepack pnpm, or create a `pnpm-lock.yaml`. Run scripts with `npm.cmd run <script>` in the relevant project directory on Windows (or `npm run <script>` elsewhere). Fix failures; never disable or skip a test to make it pass.
 6. Verify the task's `Done when` condition with evidence (test name or command output).
 7. **Update `docs/06_Plan.md` after every completed step** (see §3).
 8. Commit with Conventional Commits and the requirement ID, e.g. `feat(payments): record payment with allocation (FR-042, FR-043)`.
@@ -74,7 +74,7 @@ Never mark a task done that has failing or missing tests.
 
 ## 6. Tech stack (locked; details in TRD §1)
 
-TypeScript strict · pnpm + Turborepo · Next.js (App Router) + React + Tailwind + shadcn/ui · NestJS (Fastify) modular monolith · Drizzle ORM + PostgreSQL 17+ (RLS) · Redis + BullMQ · Zod · Vitest + Testcontainers + Playwright.
+TypeScript strict · npm (separate frontend/backend lockfiles) · Next.js (App Router) + React + Tailwind + shadcn/ui · Express + Prisma modular monolith · PostgreSQL (RLS) · Redis + BullMQ · Zod.
 - **Do not add a dependency or technology not listed in `04_TRD.md`.** If you need one, propose it with reasons and wait for approval; then record it in TRD and an ADR.
 - Pin exact versions (no `^`). Check `npm view <pkg> version` before adding.
 
@@ -108,12 +108,14 @@ TypeScript strict · pnpm + Turborepo · Next.js (App Router) + React + Tailwind
 ## 10. Commands (fill in exact scripts at P0-03/P0-04)
 
 ```
-pnpm install            pnpm dev               pnpm build
-pnpm lint               pnpm typecheck         pnpm test
-pnpm test:tenant-isolation    pnpm test:invariants    pnpm test:e2e
-pnpm db:generate        pnpm db:migrate        pnpm db:seed
-docker compose -f infra/docker-compose.yml up -d
+cd frontend && npm ci && npm.cmd run dev
+cd frontend && npm.cmd run build && npm.cmd run lint && npm.cmd test
+cd backend && npm ci && npm.cmd run dev
+cd backend && npm.cmd run typecheck && npm.cmd test
+cd backend && npm.cmd run db:generate && npm.cmd run db:migrate && npm.cmd run db:seed
 ```
+
+**Package manager rule:** use npm and the matching committed `package-lock.json` only. Do not invoke pnpm directly or through Corepack, and do not add pnpm workspace or lock files.
 
 ## 11. Definition of Done (every task)
 
