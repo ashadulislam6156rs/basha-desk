@@ -36,3 +36,15 @@ export async function saveBlogPost(id: string | null, input: Omit<PlatformBlogPo
 export async function deleteBlogPost(id: string) {
   await apiClient.delete(`/platform/website/blog-posts/${id}`);
 }
+
+export type AdminBlogComment = { id: string; name: string; body: string; hidden: boolean; createdAt: string };
+export async function listBlogComments(postId: string) {
+  const response = await apiClient.get<{ data: AdminBlogComment[] }>(`/platform/website/blog-posts/${postId}/comments`);
+  return response.data.data;
+}
+export async function setBlogCommentHidden(id: string, hidden: boolean) {
+  await apiClient.patch(`/platform/website/blog-comments/${id}`, { hidden });
+}
+export async function deleteBlogComment(id: string) {
+  await apiClient.delete(`/platform/website/blog-comments/${id}`);
+}

@@ -9,6 +9,7 @@ import { parseListQuery, paginationMeta } from "../../common/list-query.js";
 import { prisma } from "../../db/prisma.js";
 import { env } from "../../config/env.js";
 import { DEFAULT_WEBSITE_SETTINGS } from "../site-content/site-content.routes.js";
+import { blogPlainText, sanitizeBlogHtml } from "./blog-html.js";
 
 export const platformWebsiteRouter = Router();
 const actorId = (response: Response) => response.locals.platformUser.id as string;
@@ -50,7 +51,8 @@ const BlogInput = z.object({
   slug: z.string().trim().toLowerCase().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(120),
   title: z.string().trim().min(3).max(180),
   excerpt: z.string().trim().min(10).max(500),
-  content: z.string().trim().min(20).max(100_000),
+  // সম্পাদক থেকে HTML আসে; সংরক্ষণের আগে ছেঁকে নেওয়া হয়। অন্তত ২০ অক্ষরের লেখা অথবা একটি ছবি থাকতে হবে।
+  content: z.string().trim().min(1).max(400_000).transform(sanitizeBlogHtml).refine((html) => blogPlainText(html).length >= 20 || /<img/i.test(html), "Write at least 20 characters or add an image."),
   coverImageUrl: publicUrlOrPath,
   tags: z.array(z.string().trim().min(1).max(32)).max(12).transform((tags) => [...new Set(tags.map((tag) => tag.toLowerCase()))]),
   status: z.enum(["DRAFT", "PUBLISHED"]),
@@ -58,9 +60,10 @@ const BlogInput = z.object({
 
 platformWebsiteRouter.post("/uploads", express.raw({ type: "application/octet-stream", limit: MAX_IMAGE_BYTES }), async (request, response) => {
   if (!Buffer.isBuffer(request.body)) throw new AppError(415, "ERR_IMAGE_BODY", "Unsupported Media Type", "Upload the image as application/octet-stream.");
-  const mime = request.get("x-image-mime") ?? "";
-  const format = IMAGE_TYPES[mime as keyof typeof IMAGE_TYPES];
-  if (!format || !format.matches(request.body)) throw new AppError(422, "ERR_IMAGE_TYPE", "Validation Error", "Use a valid JPEG, PNG, WebP, or ICO image.");
+  // ফাইলের আসল বাইট (magic bytes) দেখে ধরন চেনা হয়; ব্রাউজারের পাঠানো MIME (যেমন image/jpg বা ফাঁকা) ভরসা নয়
+  const format = Object.values(IMAGE_TYPES).find((candidate) => candidate.matches(request.body));
+  const mime = (Object.entries(IMAGE_TYPES).find(([, candidate]) => candidate === format)?.[0]) ?? request.get("x-image-mime") ?? "";
+  if (!format) throw new AppError(422, "ERR_IMAGE_TYPE", "Validation Error", "Use a valid JPEG, PNG, WebP, or ICO image.");
   if (request.body.length === 0 || request.body.length > MAX_IMAGE_BYTES) throw new AppError(422, "ERR_IMAGE_SIZE", "Validation Error", "Image must be between 1 byte and 5 MB.");
   const filename = `${randomUUID()}.${format.ext}`;
   const directory = path.resolve(process.cwd(), env.DOCUMENT_STORAGE_DIR, "site-assets");
@@ -187,5 +190,27 @@ platformWebsiteRouter.delete("/blog-posts/:id", async (request, response) => {
       before: { slug: post.slug, title: post.title, status: post.status }, ip: request.ip, requestId: String(request.id),
     } });
   });
+  response.status(204).end();
+});
+
+// ---- মন্তব্য মডারেশন ----
+platformWebsiteRouter.get("/blog-posts/:id/comments", async (request, response) => {
+  const id = postId(request);
+  const data = await prisma.blogComment.findMany({ where: { postId: id }, orderBy: { createdAt: "desc" }, take: 200, select: { id: true, name: true, body: true, hidden: true, createdAt: true } });
+  response.json({ data });
+});
+
+platformWebsiteRouter.patch("/blog-comments/:commentId", async (request, response) => {
+  const commentId = z.string().uuid().parse(request.params.commentId);
+  const { hidden } = z.object({ hidden: z.boolean() }).parse(request.body);
+  const found = await prisma.blogComment.findUnique({ where: { id: commentId }, select: { id: true } });
+  if (!found) throw new AppError(404, "ERR_BLOG_COMMENT_NOT_FOUND", "Not Found", "Comment not found.");
+  const comment = await prisma.blogComment.update({ where: { id: commentId }, data: { hidden }, select: { id: true, hidden: true } });
+  response.json({ comment });
+});
+
+platformWebsiteRouter.delete("/blog-comments/:commentId", async (request, response) => {
+  const commentId = z.string().uuid().parse(request.params.commentId);
+  await prisma.blogComment.deleteMany({ where: { id: commentId } });
   response.status(204).end();
 });

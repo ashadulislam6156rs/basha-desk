@@ -10,6 +10,7 @@ export type WebsiteSettings = {
 export type PublicBlogPost = {
   id: string; slug: string; title: string; excerpt: string; content?: string; coverImageUrl: string | null;
   tags: string[]; publishedAt: string | null;
+  author?: string; readingMinutes?: number; viewCount?: number;
 };
 
 export const FALLBACK_WEBSITE_SETTINGS: WebsiteSettings = {

@@ -2,7 +2,7 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FilePlus2, Search } from "lucide-react";
+import { Ban, CheckCircle2, Download, Eye, FilePlus2, Printer, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/api/api-error";
 import { formatDate } from "@/lib/format";
@@ -28,6 +28,8 @@ export function PlatformBillingPanel() {
   const [createOpen, setCreateOpen] = useState(false);
   const [paidInvoice, setPaidInvoice] = useState<PlatformInvoice | null>(null);
   const [voidInvoice, setVoidInvoice] = useState<PlatformInvoice | null>(null);
+  const [viewInvoice, setViewInvoice] = useState<PlatformInvoice | null>(null);
+  const [downloadingInvoice, setDownloadingInvoice] = useState(false);
   const [method, setMethod] = useState<"CASH" | "BKASH" | "NAGAD" | "ROCKET" | "BANK" | "CARD" | "OTHER">("BKASH");
   const [reference, setReference] = useState("");
   const [voidReason, setVoidReason] = useState("");
@@ -35,6 +37,42 @@ export function PlatformBillingPanel() {
   const refresh = async () => { await client.invalidateQueries({ queryKey: key }); await client.invalidateQueries({ queryKey: ["platform", "tenants"] }); };
   const paidMutation = useMutation({ mutationFn: () => markPlatformInvoicePaid(paidInvoice!.id, { method, ...(reference.trim() ? { reference: reference.trim() } : {}) }), onSuccess: async () => { toast.success("পেমেন্ট রেকর্ড হয়েছে"); setPaidInvoice(null); setReference(""); await refresh(); }, onError: (error) => toast.error("পেমেন্ট রেকর্ড হয়নি", { description: errorText(error) }) });
   const voidMutation = useMutation({ mutationFn: () => voidPlatformInvoice(voidInvoice!.id, voidReason.trim()), onSuccess: async () => { toast.success("ইনভয়েস বাতিল হয়েছে"); setVoidInvoice(null); setVoidReason(""); await refresh(); }, onError: (error) => toast.error("ইনভয়েস বাতিল হয়নি", { description: errorText(error) }) });
+  async function downloadInvoicePdf(invoice: PlatformInvoice) {
+    const source = document.getElementById("platform-invoice-print-root");
+    if (!source) { toast.error("Invoice PDF content is unavailable."); return; }
+    const wrapper = document.createElement("div");
+    wrapper.style.cssText = "position:fixed;left:-10000px;top:0;width:794px;background:#fff;color:#111;padding:48px;box-sizing:border-box;font-family:'Hind Siliguri',sans-serif";
+    const clone = source.cloneNode(true) as HTMLElement;
+    clone.removeAttribute("id");
+    clone.className = "";
+    clone.style.cssText = "display:block;width:100%;background:#fff;color:#111";
+    wrapper.appendChild(clone);
+    document.body.appendChild(wrapper);
+    setDownloadingInvoice(true);
+    try {
+      const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import("html2canvas-pro"), import("jspdf")]);
+      const canvas = await html2canvas(wrapper, { scale: 2, backgroundColor: "#ffffff" });
+      const pdf = new jsPDF({ unit: "mm", format: "a4" });
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const imageHeight = (canvas.height * pageWidth) / canvas.width;
+      const image = canvas.toDataURL("image/jpeg", 0.95);
+      let offset = 0;
+      do {
+        if (offset > 0) pdf.addPage();
+        pdf.addImage(image, "JPEG", 0, -offset, pageWidth, imageHeight);
+        offset += pageHeight;
+      } while (offset < imageHeight - 1);
+      pdf.save(`${invoice.number}.pdf`);
+      toast.success("Invoice PDF downloaded.");
+    } catch {
+      toast.error("Could not download the invoice PDF.");
+    } finally {
+      wrapper.remove();
+      setDownloadingInvoice(false);
+    }
+  }
+
   const columns = useMemo<Column<PlatformInvoice>[]>(() => [
     { key: "number", header: "ইনভয়েস", sortKey: "number", cell: (item) => <span className="font-mono text-xs font-semibold">{item.number}</span> },
     { key: "tenant", header: "ওয়ার্কস্পেস", cell: (item) => <span><span className="block font-medium">{item.tenant.name}</span><span className="text-xs text-muted-foreground">{item.tenant.slug}</span></span> },
@@ -42,7 +80,7 @@ export function PlatformBillingPanel() {
     { key: "period", header: "বিলিং সময়কাল", cell: (item) => <span className="whitespace-nowrap text-xs">{formatDate(item.periodStart, "en")} – {formatDate(item.periodEnd, "en")}</span> },
     { key: "dueDate", header: "পরিশোধের তারিখ", sortKey: "dueDate", cell: (item) => <span className="whitespace-nowrap text-xs">{formatDate(item.dueDate, "en")}</span> },
     { key: "status", header: "অবস্থা", cell: (item) => <StatusPill kind="invoice" status={item.status} /> },
-    { key: "actions", header: "কার্যক্রম", align: "right", cell: (item) => item.status === "ISSUED" ? <div className="flex justify-end gap-2"><Button size="sm" onClick={() => { setPaidInvoice(item); setMethod("BKASH"); setReference(""); }}>পরিশোধিত করুন</Button><Button size="sm" variant="outline" onClick={() => { setVoidInvoice(item); setVoidReason(""); }}>বাতিল করুন</Button></div> : <span className="text-xs text-muted-foreground">{item.paidAt ? `পরিশোধ ${formatDate(item.paidAt, "en")}` : "—"}</span> },
+    { key: "actions", header: "কার্যক্রম", align: "right", cell: (item) => <div className="flex flex-wrap items-center justify-end gap-2"><Button size="sm" variant="outline" onClick={() => setViewInvoice(item)}><Eye className="size-4" />View</Button>{item.status === "ISSUED" ? <><Button size="sm" onClick={() => { setPaidInvoice(item); setMethod("BKASH"); setReference(""); }}><CheckCircle2 className="size-4" />পরিশোধিত করুন</Button><Button size="sm" variant="outline" onClick={() => { setVoidInvoice(item); setVoidReason(""); }}><Ban className="size-4" />বাতিল করুন</Button></> : item.paidAt ? <span className="text-xs text-muted-foreground">{formatDate(item.paidAt, "en")}</span> : null}</div> },
   ], []);
 
   function applyFilters(event: FormEvent<HTMLFormElement>) {
@@ -56,6 +94,61 @@ export function PlatformBillingPanel() {
     <Card><CardHeader className="flex flex-col gap-3 border-b sm:flex-row sm:items-center sm:justify-between"><div><CardTitle>প্ল্যাটফর্ম ইনভয়েস</CardTitle><CardDescription className="mt-1">সাবস্ক্রিপশন পেমেন্ট ব্যবস্থাপনা। টেন্যান্টের ভাড়ার ইনভয়েস আলাদা।</CardDescription></div><Button onClick={() => setCreateOpen(true)}><FilePlus2 /> ইনভয়েস তৈরি করুন</Button></CardHeader><CardContent className="pt-4"><form className="grid gap-3 sm:grid-cols-[minmax(12rem,1fr)_12rem_auto]" onSubmit={applyFilters}><div className="relative"><Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="pl-9" placeholder="ইনভয়েস নম্বর বা ওয়ার্কস্পেস" aria-label="ইনভয়েস খুঁজুন" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} /></div><NativeSelect name="status" defaultValue={filters.status ?? ""} aria-label="অবস্থা অনুযায়ী ইনভয়েস ফিল্টার"><option value="">সব অবস্থা</option>{Object.entries(statusNames).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</NativeSelect><Button type="submit" variant="outline">ফিল্টার প্রয়োগ করুন</Button></form></CardContent></Card>
     <DataTable columns={columns} rows={query.data?.data} rowKey={(item) => item.id} isLoading={query.isLoading} error={query.error} onRetry={() => { void query.refetch(); }} meta={query.data?.meta} onPageChange={(page) => setFilters((current) => ({ ...current, page }))} sort={filters.sort} order={filters.order} onSort={(sort) => setFilters((current) => ({ ...current, page: 1, sort, order: current.sort === sort && current.order === "desc" ? "asc" : "desc" }))} mobileTitle={(item) => item.number} empty={<div className="px-6 py-12 text-center"><p className="font-medium">কোনো ইনভয়েস পাওয়া যায়নি</p><p className="mt-1 text-sm text-muted-foreground">ফিল্টার বদলান বা নতুন ইনভয়েস তৈরি করুন।</p></div>} />
     <CreateInvoiceDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={refresh} />
+    <Dialog open={Boolean(viewInvoice)} onOpenChange={(open) => { if (!open) setViewInvoice(null); }}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>Invoice details</DialogTitle>
+          <DialogDescription>{viewInvoice ? `${viewInvoice.number} \u00b7 ${viewInvoice.tenant.name}` : ""}</DialogDescription>
+        </DialogHeader>
+        {viewInvoice ? (
+          <div className="space-y-5">
+            <dl className="grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-4 gap-y-2 text-sm">
+              <dt className="text-muted-foreground">Workspace</dt><dd>{viewInvoice.tenant.name} ({viewInvoice.tenant.slug})</dd>
+              <dt className="text-muted-foreground">Status</dt><dd>{statusNames[viewInvoice.status]}</dd>
+              <dt className="text-muted-foreground">Billing period</dt><dd>{formatDate(viewInvoice.periodStart, "en")} &ndash; {formatDate(viewInvoice.periodEnd, "en")}</dd>
+              <dt className="text-muted-foreground">Due date</dt><dd>{formatDate(viewInvoice.dueDate, "en")}</dd>
+              <dt className="text-muted-foreground">Issued</dt><dd>{viewInvoice.issuedAt ? formatDate(viewInvoice.issuedAt, "en") : "\u2014"}</dd>
+              <dt className="text-muted-foreground">Amount</dt><dd><Money value={viewInvoice.amount} locale="en" /> {viewInvoice.currency}</dd>
+            </dl>
+            {viewInvoice.platformPaymentsByPlatformInvoice.length > 0 ? (
+              <section className="space-y-2 border-t border-border pt-4">
+                <h3 className="font-semibold">Payment details</h3>
+                {viewInvoice.platformPaymentsByPlatformInvoice.map((payment) => (
+                  <dl key={payment.id} className="grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-4 gap-y-2 text-sm">
+                    <dt className="text-muted-foreground">Paid at</dt><dd>{formatDate(payment.paidAt, "en")}</dd>
+                    <dt className="text-muted-foreground">Method</dt><dd>{payment.method}</dd>
+                    <dt className="text-muted-foreground">Reference</dt><dd className="break-all">{payment.reference || "\u2014"}</dd>
+                    <dt className="text-muted-foreground">Paid amount</dt><dd><Money value={payment.amount} locale="en" /> {viewInvoice.currency}</dd>
+                  </dl>
+                ))}
+              </section>
+            ) : null}
+          </div>
+        ) : null}
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={() => window.print()}><Printer className="size-4" />Print</Button>
+          <Button type="button" onClick={() => viewInvoice && void downloadInvoicePdf(viewInvoice)} disabled={downloadingInvoice}>{downloadingInvoice ? "Preparing PDF..." : <><Download className="size-4" />Download PDF</>}</Button>
+          <Button type="button" variant="ghost" onClick={() => setViewInvoice(null)}><X className="size-4" />Close</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    <div id="platform-invoice-print-root" className="hidden print:block">
+      {viewInvoice ? (
+        <main className="mx-auto max-w-3xl space-y-8">
+          <header className="flex items-start justify-between border-b-2 border-[#114f4d] pb-5">
+            <div><p className="text-2xl font-bold text-[#114f4d]">Basha Desk</p><p className="text-sm">Property & Rental Management</p></div>
+            <div className="text-right"><h1 className="text-xl font-bold">Platform subscription invoice</h1><p>{viewInvoice.number}</p></div>
+          </header>
+          <section className="grid grid-cols-2 gap-6 text-sm">
+            <div><p className="font-semibold">Bill to</p><p>{viewInvoice.tenant.name}</p><p>{viewInvoice.tenant.slug}</p></div>
+            <div><p className="font-semibold">Invoice details</p><p>Status: {statusNames[viewInvoice.status]}</p><p>Issued: {viewInvoice.issuedAt ? formatDate(viewInvoice.issuedAt, "en") : "\u2014"}</p><p>Due: {formatDate(viewInvoice.dueDate, "en")}</p></div>
+          </section>
+          <table className="w-full border-collapse text-sm"><thead><tr><th className="border border-gray-400 p-3 text-left">Description</th><th className="border border-gray-400 p-3 text-left">Billing period</th><th className="border border-gray-400 p-3 text-right">Amount</th></tr></thead><tbody><tr><td className="border border-gray-400 p-3">Subscription</td><td className="border border-gray-400 p-3">{formatDate(viewInvoice.periodStart, "en")} &ndash; {formatDate(viewInvoice.periodEnd, "en")}</td><td className="border border-gray-400 p-3 text-right">{viewInvoice.currency} {viewInvoice.amount}</td></tr></tbody></table>
+          {viewInvoice.platformPaymentsByPlatformInvoice.map((payment) => <section key={payment.id} className="space-y-1 border-t border-gray-300 pt-4 text-sm"><h2 className="font-semibold">Payment receipt</h2><p>Paid: {formatDate(payment.paidAt, "en")}</p><p>Method: {payment.method}</p><p>Reference: {payment.reference || "\u2014"}</p><p>Amount received: {viewInvoice.currency} {payment.amount}</p></section>)}
+          <footer className="border-t pt-4 text-xs text-gray-600">Generated by Basha Desk Platform Administration.</footer>
+        </main>
+      ) : null}
+    </div>
     <Dialog open={Boolean(paidInvoice)} onOpenChange={(open) => { if (!open && !paidMutation.isPending) setPaidInvoice(null); }}><DialogContent><DialogHeader><DialogTitle>পেমেন্ট রেকর্ড করুন</DialogTitle><DialogDescription>{paidInvoice ? `${paidInvoice.number} · ${paidInvoice.tenant.name} · ${paidInvoice.currency} ${paidInvoice.amount}` : ""}</DialogDescription></DialogHeader><div className="space-y-4"><FormField id="payment-method" label="পেমেন্ট পদ্ধতি" required><NativeSelect id="payment-method" value={method} onChange={(event) => setMethod(event.target.value as typeof method)}>{["BKASH", "NAGAD", "ROCKET", "BANK", "CARD", "CASH", "OTHER"].map((item) => <option key={item} value={item}>{item}</option>)}</NativeSelect></FormField><FormField id="payment-reference" label={`লেনদেন রেফারেন্স${["CASH", "OTHER"].includes(method) ? " (ঐচ্ছিক)" : " (আবশ্যক)"}`}><Input id="payment-reference" value={reference} onChange={(event) => setReference(event.target.value)} maxLength={120} /></FormField></div><DialogFooter><Button variant="outline" onClick={() => setPaidInvoice(null)} disabled={paidMutation.isPending}>বাতিল</Button><Button onClick={() => paidMutation.mutate()} disabled={paidMutation.isPending || (!["CASH", "OTHER"].includes(method) && !reference.trim())}>{paidMutation.isPending ? "সংরক্ষণ হচ্ছে…" : "পেমেন্ট নিশ্চিত করুন"}</Button></DialogFooter></DialogContent></Dialog>
     <Dialog open={Boolean(voidInvoice)} onOpenChange={(open) => { if (!open && !voidMutation.isPending) setVoidInvoice(null); }}><DialogContent><DialogHeader><DialogTitle>ইনভয়েস বাতিল করুন</DialogTitle><DialogDescription>{voidInvoice ? `${voidInvoice.number} · ${voidInvoice.tenant.name}` : ""} — এটি ফেরানো যাবে না।</DialogDescription></DialogHeader><FormField id="void-reason" label="কারণ" required><Input id="void-reason" value={voidReason} onChange={(event) => setVoidReason(event.target.value)} minLength={3} maxLength={500} /></FormField><DialogFooter><Button variant="outline" onClick={() => setVoidInvoice(null)} disabled={voidMutation.isPending}>বাতিল</Button><Button variant="destructive" onClick={() => voidMutation.mutate()} disabled={voidMutation.isPending || voidReason.trim().length < 3}>{voidMutation.isPending ? "বাতিল হচ্ছে…" : "ইনভয়েস বাতিল করুন"}</Button></DialogFooter></DialogContent></Dialog>
   </div>;

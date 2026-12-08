@@ -15,6 +15,7 @@ import { notificationsRouter } from "../modules/notifications/notifications.rout
 import { noticesRouter } from "../modules/notices/notices.routes.js";
 import { paymentsRouter } from "../modules/payments/payments.routes.js";
 import { platformRouter } from "../modules/platform/platform.routes.js";
+import { workspaceSubscriptionRouter } from "../modules/subscription/workspace-subscription.routes.js";
 import { reportsRouter } from "../modules/reports/reports.routes.js";
 import { siteContentRouter } from "../modules/site-content/site-content.routes.js";
 import { buildingsRouter, floorsRouter } from "../modules/properties/buildings.routes.js";
@@ -27,6 +28,7 @@ export const apiRouter = Router();
 
 apiRouter.use(apiRateLimit);
 apiRouter.use("/platform", platformRouter);
+apiRouter.use("/subscription", workspaceSubscriptionRouter);
 apiRouter.use("/site-content", siteContentRouter);
 apiRouter.use("/auth", authRouter);
 apiRouter.use("/access", accessRouter);

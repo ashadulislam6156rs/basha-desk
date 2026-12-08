@@ -2,10 +2,12 @@ import { Router } from "express";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
+import { blogContentToHtml, readingMinutes } from "../platform-website/blog-html.js";
 import { AppError } from "../../common/app-error.js";
 import { parseListQuery, paginationMeta } from "../../common/list-query.js";
 import { prisma } from "../../db/prisma.js";
 import { env } from "../../config/env.js";
+import { publicCommentRateLimit } from "../../middleware/rate-limit.js";
 
 export const siteContentRouter = Router();
 
@@ -62,12 +64,14 @@ siteContentRouter.get("/blogs", async (request, response) => {
     { excerpt: { contains: query.search, mode: "insensitive" as const } },
     { tags: { has: query.search.toLowerCase() } },
   ] } : {}) };
-  const [data, total] = await prisma.$transaction([
+  const [rows, total] = await prisma.$transaction([
     prisma.blogPost.findMany({ where, orderBy: { [query.sort]: query.order }, skip: query.skip, take: query.take,
-      select: { id: true, slug: true, title: true, excerpt: true, coverImageUrl: true, tags: true, publishedAt: true },
+      select: { id: true, slug: true, title: true, excerpt: true, content: true, coverImageUrl: true, tags: true, publishedAt: true, viewCount: true, createdBy: { select: { name: true } } },
     }),
     prisma.blogPost.count({ where }),
   ]);
+  // content পাঠানো হয় না — শুধু পড়ার সময় হিসাব করে
+  const data = rows.map(({ content, createdBy, ...post }) => ({ ...post, author: createdBy.name, readingMinutes: readingMinutes(content) }));
   response.json({ data, meta: paginationMeta(query.page, query.pageSize, total) });
 });
 
@@ -75,8 +79,99 @@ siteContentRouter.get("/blogs/:slug", async (request, response) => {
   const slug = z.string().min(1).max(120).parse(request.params.slug);
   const post = await prisma.blogPost.findFirst({
     where: { slug, status: "PUBLISHED", publishedAt: { not: null } },
-    select: { id: true, slug: true, title: true, excerpt: true, content: true, coverImageUrl: true, tags: true, publishedAt: true },
+    select: { id: true, slug: true, title: true, excerpt: true, content: true, coverImageUrl: true, tags: true, publishedAt: true, viewCount: true, createdBy: { select: { name: true } } },
   });
   if (!post) throw new AppError(404, "ERR_BLOG_POST_NOT_FOUND", "Not Found", "Blog post not found.");
-  response.json({ post });
+  // পাবলিক পেজে HTML হিসেবে বসে: পড়ার সময়ও ছেঁকে নেওয়া (পুরনো সাধারণ-টেক্সট পোস্ট অনুচ্ছেদ-HTML হয়ে যায়)
+  const { createdBy, ...rest } = post;
+  response.json({ post: { ...rest, author: createdBy.name, readingMinutes: readingMinutes(post.content), content: blogContentToHtml(post.content) } });
+});
+
+// ---- দেখার সংখ্যা (view count) ----
+// একই ভিজিটর (IP + পোস্ট) ৩০ মিনিটে একবারই গণনা হয়; সার্ভার মেমরিতে রাখা (restart এ শূন্য, গণনার জন্য যথেষ্ট)
+const VIEW_WINDOW_MS = 30 * 60 * 1000;
+const recentViews = new Map<string, number>();
+setInterval(() => { const now = Date.now(); for (const [key, at] of recentViews) if (now - at > VIEW_WINDOW_MS) recentViews.delete(key); }, 10 * 60 * 1000).unref();
+
+siteContentRouter.post("/blogs/:slug/view", async (request, response) => {
+  const slug = z.string().min(1).max(120).parse(request.params.slug);
+  const key = `${request.ip}|${slug}`;
+  const last = recentViews.get(key);
+  const counted = !last || Date.now() - last > VIEW_WINDOW_MS;
+  if (counted) recentViews.set(key, Date.now());
+  const post = counted
+    ? await prisma.blogPost.updateMany({ where: { slug, status: "PUBLISHED", publishedAt: { not: null } }, data: { viewCount: { increment: 1 } } }).then(async (r) => (r.count ? prisma.blogPost.findUnique({ where: { slug }, select: { viewCount: true } }) : null))
+    : await prisma.blogPost.findFirst({ where: { slug, status: "PUBLISHED", publishedAt: { not: null } }, select: { viewCount: true } });
+  if (!post) throw new AppError(404, "ERR_BLOG_POST_NOT_FOUND", "Not Found", "Blog post not found.");
+  response.setHeader("Cache-Control", "no-store");
+  response.json({ viewCount: post.viewCount, counted });
+});
+
+// লাইভ আপডেটের জন্য হালকা endpoint: ?slugs=a,b,c → { views: { a: 12, b: 3 } }
+siteContentRouter.get("/blog-views", async (request, response) => {
+  const slugs = z.string().max(2000).default("").parse(request.query.slugs).split(",").map((s) => s.trim()).filter(Boolean).slice(0, 50);
+  const rows = slugs.length ? await prisma.blogPost.findMany({ where: { slug: { in: slugs }, status: "PUBLISHED", publishedAt: { not: null } }, select: { slug: true, viewCount: true } }) : [];
+  response.setHeader("Cache-Control", "no-store");
+  response.json({ views: Object.fromEntries(rows.map((r) => [r.slug, r.viewCount])) });
+});
+
+// ---- like / love ও মন্তব্য ----
+const REACTION_TYPES = ["LIKE", "LOVE"] as const;
+const visitorIdSchema = z.string().trim().min(8).max(64).regex(/^[A-Za-z0-9_-]+$/);
+
+async function publishedPostId(slug: string) {
+  const post = await prisma.blogPost.findFirst({ where: { slug, status: "PUBLISHED", publishedAt: { not: null } }, select: { id: true } });
+  if (!post) throw new AppError(404, "ERR_BLOG_POST_NOT_FOUND", "Not Found", "Blog post not found.");
+  return post.id;
+}
+
+async function reactionSummary(postId: string, visitorId?: string) {
+  const [groups, mine, comments] = await Promise.all([
+    prisma.blogReaction.groupBy({ by: ["type"], where: { postId }, _count: { _all: true } }),
+    visitorId ? prisma.blogReaction.findUnique({ where: { postId_visitorId: { postId, visitorId } }, select: { type: true } }) : null,
+    prisma.blogComment.count({ where: { postId, hidden: false } }),
+  ]);
+  const count = (type: string) => groups.find((g) => g.type === type)?._count._all ?? 0;
+  return { likes: count("LIKE"), loves: count("LOVE"), comments, mine: mine?.type ?? null };
+}
+
+siteContentRouter.get("/blogs/:slug/engagement", async (request, response) => {
+  const slug = z.string().min(1).max(120).parse(request.params.slug);
+  const visitorId = visitorIdSchema.optional().parse(request.query.visitorId);
+  response.setHeader("Cache-Control", "no-store");
+  response.json(await reactionSummary(await publishedPostId(slug), visitorId));
+});
+
+// একই type আবার পাঠালে সরে যায়, অন্য type পাঠালে বদলে যায়
+siteContentRouter.post("/blogs/:slug/react", async (request, response) => {
+  const slug = z.string().min(1).max(120).parse(request.params.slug);
+  const { visitorId, type } = z.object({ visitorId: visitorIdSchema, type: z.enum(REACTION_TYPES) }).parse(request.body);
+  const postId = await publishedPostId(slug);
+  const existing = await prisma.blogReaction.findUnique({ where: { postId_visitorId: { postId, visitorId } } });
+  if (existing?.type === type) await prisma.blogReaction.delete({ where: { id: existing.id } });
+  else await prisma.blogReaction.upsert({ where: { postId_visitorId: { postId, visitorId } }, create: { postId, visitorId, type }, update: { type } });
+  response.setHeader("Cache-Control", "no-store");
+  response.json(await reactionSummary(postId, visitorId));
+});
+
+siteContentRouter.get("/blogs/:slug/comments", async (request, response) => {
+  const slug = z.string().min(1).max(120).parse(request.params.slug);
+  const postId = await publishedPostId(slug);
+  const rows = await prisma.blogComment.findMany({ where: { postId, hidden: false }, orderBy: { createdAt: "desc" }, take: 100, select: { id: true, name: true, body: true, createdAt: true } });
+  response.setHeader("Cache-Control", "no-store");
+  response.json({ data: rows });
+});
+
+siteContentRouter.post("/blogs/:slug/comments", publicCommentRateLimit, async (request, response) => {
+  const slug = z.string().min(1).max(120).parse(request.params.slug);
+  const input = z.object({
+    visitorId: visitorIdSchema,
+    name: z.string().trim().min(2).max(60),
+    body: z.string().trim().min(2).max(1000),
+    website: z.string().max(200).optional(), // honeypot: মানুষ এটি ফাঁকা রাখে
+  }).parse(request.body);
+  const postId = await publishedPostId(slug);
+  if (input.website) { response.status(201).json({ comment: null }); return; }
+  const comment = await prisma.blogComment.create({ data: { postId, visitorId: input.visitorId, name: input.name, body: input.body }, select: { id: true, name: true, body: true, createdAt: true } });
+  response.status(201).json({ comment });
 });

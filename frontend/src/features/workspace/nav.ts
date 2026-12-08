@@ -1,4 +1,4 @@
-import { Building2, DoorOpen, FileText, LayoutDashboard, Layers, ReceiptText, Settings, UsersRound, type LucideIcon } from "lucide-react";
+import { Building2, CreditCard, DoorOpen, FileText, LayoutDashboard, Layers, ReceiptText, Settings, UsersRound, type LucideIcon } from "lucide-react";
 
 export type NavItem = {
   label: string;
