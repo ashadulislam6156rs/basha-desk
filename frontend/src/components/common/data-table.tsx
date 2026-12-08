@@ -1,15 +1,17 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import type { ReactNode } from "react";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { PageMeta } from "@/lib/api/types";
-import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { useT } from "@/lib/ui-language";
+import { Pagination } from "./pagination";
 import { EmptyState, ErrorState } from "./states";
+
+// پুরনো import path (`@/components/common/data-table`) যেন ভাঙে না
+export { Pagination };
 
 export type Column<T> = {
   key: string;
@@ -144,30 +146,6 @@ export function DataTable<T>({ columns, rows, rowKey, isLoading, error, onRetry,
       {isEmpty && (empty ?? <EmptyState title={t("কিছু পাওয়া যায়নি", "Nothing found")} description={t("ফিল্টার বদলে আবার চেষ্টা করুন।", "Change the filters and try again.")} />)}
 
       {meta && meta.total > 0 && onPageChange && <Pagination meta={meta} onPageChange={onPageChange} />}
-    </div>
-  );
-}
-
-export function Pagination({ meta, onPageChange }: { meta: PageMeta; onPageChange: (page: number) => void }) {
-  const { t } = useT();
-  const from = (meta.page - 1) * meta.pageSize + 1;
-  const to = Math.min(meta.page * meta.pageSize, meta.total);
-  return (
-    <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-3 text-sm">
-      <p className="text-muted-foreground">
-        {t(`${formatNumber(meta.total)} টির মধ্যে ${formatNumber(from)}–${formatNumber(to)}`, `${formatNumber(from)}–${formatNumber(to)} of ${formatNumber(meta.total)}`)}
-      </p>
-      <div className="flex items-center gap-1">
-        <Button variant="outline" size="icon-sm" aria-label={t("আগের পাতা", "Previous page")} disabled={!meta.hasPreviousPage} onClick={() => onPageChange(meta.page - 1)}>
-          <ChevronLeft aria-hidden="true" />
-        </Button>
-        <span className="px-2 tabular-nums">
-          {formatNumber(meta.page)} / {formatNumber(Math.max(meta.totalPages, 1))}
-        </span>
-        <Button variant="outline" size="icon-sm" aria-label={t("পরের পাতা", "Next page")} disabled={!meta.hasNextPage} onClick={() => onPageChange(meta.page + 1)}>
-          <ChevronRight aria-hidden="true" />
-        </Button>
-      </div>
     </div>
   );
 }

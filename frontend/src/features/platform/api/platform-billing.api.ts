@@ -2,11 +2,13 @@ import { apiClient } from "@/lib/api/axios-instance";
 import type { PageMeta } from "@/lib/api/types";
 
 export type PlatformInvoiceStatus = "DRAFT" | "ISSUED" | "PAID" | "VOID";
+export type PlatformInvoicePayment = { id: string; amount: string; method: "CASH" | "BKASH" | "NAGAD" | "ROCKET" | "BANK" | "CARD" | "OTHER"; reference: string | null; paidAt: string };
 export type PlatformInvoice = {
   id: string; number: string; tenantId: string; subscriptionId: string;
   periodStart: string; periodEnd: string; amount: string; currency: string;
   status: PlatformInvoiceStatus; dueDate: string; issuedAt: string | null; paidAt: string | null; createdAt: string;
   tenant: { id: string; slug: string; name: string };
+  platformPaymentsByPlatformInvoice: PlatformInvoicePayment[];
 };
 export type InvoiceFilters = { search?: string; status?: PlatformInvoiceStatus; page?: number; pageSize?: number; sort?: string; order?: "asc" | "desc" };
 export type PlanEntitlement = { key: "max_properties" | "max_spaces" | "max_staff_users" | "sms_monthly" | "custom_domain" | "data_import" | "ai_assistant"; valueInt: number | null; valueBool: boolean | null; isUnlimited: boolean };

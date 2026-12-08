@@ -45,3 +45,11 @@ export const otpRequestRateLimit = rateLimit({
   limit: env.AUTH_RATE_LIMIT_MAX,
   handler: problemRateLimitHandler("Too many OTP requests. Please try again later."),
 });
+
+// Public blog comments: stops spam from one IP.
+export const publicCommentRateLimit = rateLimit({
+  ...sharedOptions,
+  windowMs: 10 * 60 * 1000,
+  limit: 5,
+  handler: problemRateLimitHandler("Too many comments. Please try again later."),
+});

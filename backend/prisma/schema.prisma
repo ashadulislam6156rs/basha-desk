@@ -622,6 +622,7 @@ model BlogPost {
   tags String[] @default([])
   status BlogPostStatus @default(DRAFT)
   publishedAt DateTime? @db.Timestamptz(6) @map("published_at")
+  viewCount Int @default(0) @map("view_count")
   createdById String @db.Uuid @map("created_by_id")
   updatedById String? @db.Uuid @map("updated_by_id")
   createdAt DateTime @default(now()) @db.Timestamptz(6) @map("created_at")
@@ -629,9 +630,41 @@ model BlogPost {
 
   createdBy PlatformUser @relation("BlogPost_createdBy", fields: [createdById], references: [id], onDelete: Restrict)
   updatedBy PlatformUser? @relation("BlogPost_updatedBy", fields: [updatedById], references: [id], onDelete: Restrict)
+  reactions BlogReaction[]
+  comments BlogComment[]
 
   @@index([status, publishedAt])
   @@map("blog_posts")
+}
+
+// পাবলিক ভিজিটরের like/love — প্রতি ভিজিটরের (বেনামী visitorId) প্রতি পোস্টে একটিই
+model BlogReaction {
+  id String @id @default(uuid(7)) @db.Uuid
+  postId String @db.Uuid @map("post_id")
+  visitorId String @map("visitor_id")
+  type String
+  createdAt DateTime @default(now()) @db.Timestamptz(6) @map("created_at")
+
+  post BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@unique([postId, visitorId])
+  @@index([postId, type])
+  @@map("blog_reactions")
+}
+
+model BlogComment {
+  id String @id @default(uuid(7)) @db.Uuid
+  postId String @db.Uuid @map("post_id")
+  name String
+  body String
+  visitorId String @map("visitor_id")
+  hidden Boolean @default(false)
+  createdAt DateTime @default(now()) @db.Timestamptz(6) @map("created_at")
+
+  post BlogPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+
+  @@index([postId, hidden, createdAt])
+  @@map("blog_comments")
 }
 
 model PlatformInvite {

@@ -5,7 +5,7 @@ import { Archive, Building2, MapPin, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { Pagination } from "@/components/common/data-table";
+import { Pagination } from "@/components/common/pagination";
 import { PageHeader } from "@/components/common/page-header";
 import { SearchInput } from "@/components/common/search-input";
 import { EmptyState, ErrorState } from "@/components/common/states";

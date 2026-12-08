@@ -1,3 +1,4 @@
+import type { PageMeta } from "@/lib/api/types";
 import { apiClient } from "@/lib/api/axios-instance";
 
 export type TenantStatus = "PROVISIONING" | "PROVISION_FAILED" | "READY" | "SUSPENDED" | "CANCELLED" | "ARCHIVED";
@@ -19,7 +20,7 @@ export type PlatformTenant = {
 export type PlatformPlan = { id: string; code: string; nameBn: string; nameEn: string; priceMonthly: string | number | null };
 
 export async function listPlatformTenants(params: { search?: string; page?: number; pageSize?: number; status?: TenantStatus }) {
-  const response = await apiClient.get<{ data: PlatformTenant[]; meta: { page: number; total: number; totalPages: number } }>("/platform/tenants", { params });
+  const response = await apiClient.get<{ data: PlatformTenant[]; meta: PageMeta }>("/platform/tenants", { params });
   return response.data;
 }
 
@@ -38,6 +39,16 @@ export async function listPlatformPlans() {
   return response.data.data;
 }
 
+export async function checkPlatformTenantSlug(slug: string) {
+  const response = await apiClient.get<{ slug: string; available: boolean; reason: "invalid" | "reserved" | "taken" | null }>("/platform/tenants/slug-availability", { params: { slug } });
+  return response.data;
+}
+
+export async function changePlatformTenantPlan(tenantId: string, planCode: string) {
+  const response = await apiClient.patch(`/platform/tenants/${tenantId}/plan`, { planCode });
+  return response.data;
+}
+
 export async function createPlatformTenant(input: {
   name: string;
   slug: string;
@@ -51,6 +62,16 @@ export async function createPlatformTenant(input: {
     ownerSetup: null | { setupUrl: string; expiresAt: string; delivery: string };
     subscription: { planCode: string; status: string; trialEndsAt: string };
   }>("/platform/tenants", input);
+  return response.data;
+}
+
+export async function suspendPlatformTenant(tenantId: string, reason: string) {
+  const response = await apiClient.post(`/platform/tenants/${tenantId}/suspend`, { reason });
+  return response.data;
+}
+
+export async function reactivatePlatformTenant(tenantId: string) {
+  const response = await apiClient.post(`/platform/tenants/${tenantId}/reactivate`);
   return response.data;
 }
 

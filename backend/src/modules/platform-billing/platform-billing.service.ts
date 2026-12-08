@@ -66,7 +66,14 @@ export async function listPlatformInvoices(
       orderBy,
       skip: query.skip,
       take: query.take,
-      include: { tenant: { select: { id: true, slug: true, name: true } } },
+      include: {
+        tenant: { select: { id: true, slug: true, name: true } },
+        platformPaymentsByPlatformInvoice: {
+          orderBy: { paidAt: "desc" },
+          take: 1,
+          select: { id: true, amount: true, method: true, reference: true, paidAt: true },
+        },
+      },
     }),
     prisma.platformInvoice.count({ where }),
   ]);

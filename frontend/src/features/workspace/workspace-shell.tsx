@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, LogOut, Menu, MoreHorizontal, PanelLeftClose, PanelLeftOpen, UserRound } from "lucide-react";
+import { ChevronDown, LogOut, Menu, MoreHorizontal, PanelLeftClose, PanelLeftOpen, UserRound, CreditCard } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
@@ -63,6 +63,9 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   }
 
   const nav = visibleNav(permissions);
+  if (membership?.role.code === "OWNER") {
+    nav.push({ label: "\u09aa\u09cd\u09af\u09be\u0995\u09c7\u099c \u0993 \u09ac\u09bf\u09b2\u09bf\u0982", labelEn: "Plan & billing", href: "/subscription", icon: CreditCard });
+  }
   const bottom = nav.filter((n) => n.bottom).slice(0, 4);
 
   async function handleLogout() {
