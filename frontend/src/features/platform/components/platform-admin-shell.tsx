@@ -1,26 +1,33 @@
 "use client";
 
-import { Building2, CreditCard, Globe2, Home, LayoutDashboard, LifeBuoy, LogOut, Menu, Newspaper, ScrollText, Settings2, UsersRound, X } from "lucide-react";
+import { Building2, ChevronDown, CreditCard, Globe2, Home, LayoutDashboard, LifeBuoy, LogOut, Menu, Newspaper, ScrollText, Settings2, UserRound, UsersRound, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { BrandLogo } from "@/components/server/brand-logo";
+import { GoogleTranslate } from "@/components/client/google-translate";
+import { LanguageSelect } from "@/components/client/language-select";
+import { ThemeToggle } from "@/components/client/theme-toggle";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { usePlatformAuth } from "../hooks/use-platform-auth";
 
 const navigation = [
-  { label: "Overview", href: "/platform", icon: LayoutDashboard, available: true },
-  { label: "Tenants & workspaces", href: "/platform/tenants", icon: Building2, available: true },
-  { label: "Subscriptions & billing", href: "/platform/billing", icon: CreditCard, available: true },
-  { label: "Support access", href: "/platform/support", icon: LifeBuoy, available: true },
-  { label: "Website settings", href: "/platform/website", icon: Globe2, available: true },
-  { label: "Blog", href: "/platform/blog", icon: Newspaper, available: true },
-  { label: "Operations", href: "/platform/ops", icon: Settings2, available: true },
-  { label: "Platform team", href: "/platform/team", icon: UsersRound, available: true },
-  { label: "Audit log", href: "/platform/audit", icon: ScrollText, available: true },
+  { label: "ওভারভিউ", href: "/platform", icon: LayoutDashboard, available: true },
+  { label: "টেন্যান্ট ও ওয়ার্কস্পেস", href: "/platform/tenants", icon: Building2, available: true },
+  { label: "সাবস্ক্রিপশন ও বিলিং", href: "/platform/billing", icon: CreditCard, available: true },
+  { label: "সাপোর্ট অ্যাক্সেস", href: "/platform/support", icon: LifeBuoy, available: true },
+  { label: "ওয়েবসাইট সেটিংস", href: "/platform/website", icon: Globe2, available: true },
+  { label: "ব্লগ", href: "/platform/blog", icon: Newspaper, available: true },
+  { label: "অপারেশনস", href: "/platform/ops", icon: Settings2, available: true },
+  { label: "প্ল্যাটফর্ম টিম", href: "/platform/team", icon: UsersRound, available: true },
+  { label: "অডিট লগ", href: "/platform/audit", icon: ScrollText, available: true },
 ] as const;
+
+const roleLabel: Record<string, string> = { SUPER_ADMIN: "সুপার অ্যাডমিন" };
 
 export function PlatformAdminShell({ children }: Readonly<{ children: ReactNode }>) {
   const router = useRouter();
@@ -52,21 +59,22 @@ export function PlatformAdminShell({ children }: Readonly<{ children: ReactNode 
     }
   }
 
-  const pageTitle = pathname === "/platform" ? "Overview" : navigation.find((item) => item.href === pathname)?.label ?? "Platform";
+  const pageTitle = pathname === "/platform" ? "ওভারভিউ" : navigation.find((item) => item.href === pathname)?.label ?? "প্ল্যাটফর্ম";
 
   return (
     <div className="min-h-screen bg-muted/40 lg:flex">
-      {mobileNavOpen ? <button type="button" aria-label="Navigation বন্ধ করুন" className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={() => setMobileNavOpen(false)} /> : null}
+      <GoogleTranslate />
+      {mobileNavOpen ? <button type="button" aria-label="নেভিগেশন বন্ধ করুন" className="fixed inset-0 z-40 bg-black/40 lg:hidden" onClick={() => setMobileNavOpen(false)} /> : null}
       <aside className={`${mobileNavOpen ? "fixed inset-y-0 left-0 z-50 flex" : "hidden"} w-[17rem] shrink-0 flex-col border-r border-border bg-background lg:sticky lg:top-0 lg:flex lg:h-screen`}>
         <div className="flex h-[4.5rem] items-center justify-between border-b border-border px-5">
-          <Link href="/platform" aria-label="Platform overview" onClick={() => setMobileNavOpen(false)} className="rounded-md bg-muted/40 px-2 py-1">
+          <Link href="/platform" aria-label="প্ল্যাটফর্ম ওভারভিউ" onClick={() => setMobileNavOpen(false)} className="rounded-md bg-muted/40 px-2 py-1">
             <BrandLogo className="w-40" />
           </Link>
-          <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Navigation বন্ধ করুন" onClick={() => setMobileNavOpen(false)}><X /></Button>
+          <Button variant="ghost" size="icon" className="lg:hidden" aria-label="নেভিগেশন বন্ধ করুন" onClick={() => setMobileNavOpen(false)}><X /></Button>
         </div>
 
-        <div className="px-4 pt-6 pb-2 text-[11px] font-semibold tracking-[0.12em] text-muted-foreground">PLATFORM CONTROL</div>
-        <nav aria-label="Platform navigation" className="flex-1 space-y-1 px-3">
+        <div className="px-4 pt-6 pb-2 text-[11px] font-semibold tracking-[0.12em] text-muted-foreground">প্ল্যাটফর্ম কন্ট্রোল</div>
+        <nav aria-label="প্ল্যাটফর্ম নেভিগেশন" className="flex-1 space-y-1 px-3">
           {navigation.map(({ label, href, icon: Icon, available }) => {
             const active = pathname === href || (href !== "/platform" && pathname.startsWith(`${href}/`));
             return available ? (
@@ -81,7 +89,7 @@ export function PlatformAdminShell({ children }: Readonly<{ children: ReactNode 
                 <span className="flex-1">{label}</span>
               </Link>
             ) : (
-              <div key={href} aria-disabled="true" title="এই module পরের ধাপে যুক্ত হবে" className="flex min-h-10 cursor-not-allowed items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground/70">
+              <div key={href} aria-disabled="true" title="এই মডিউল পরের ধাপে যুক্ত হবে" className="flex min-h-10 cursor-not-allowed items-center gap-3 rounded-lg px-3 text-sm text-muted-foreground/70">
                 <Icon aria-hidden="true" className="size-[18px]" />
                 <span className="flex-1">{label}</span>
                 <span className="rounded bg-muted px-1.5 py-0.5 text-[10px]">শীঘ্রই</span>
@@ -91,21 +99,51 @@ export function PlatformAdminShell({ children }: Readonly<{ children: ReactNode 
         </nav>
 
         <div className="space-y-3 border-t border-border p-4">
-          <Link href="/" className="flex h-9 items-center gap-2 rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"><Home aria-hidden="true" className="size-4" />Public home page</Link>
+          <Link href="/" className="flex h-9 items-center gap-2 rounded-lg px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"><Home aria-hidden="true" className="size-4" />পাবলিক হোম পেজ</Link>
         </div>
       </aside>
 
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-30 flex h-[4.5rem] items-center justify-between border-b border-border bg-background/95 px-4 backdrop-blur sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
-            <Button variant="outline" size="icon" className="lg:hidden" aria-label="Navigation খুলুন" onClick={() => setMobileNavOpen(true)}><Menu /></Button>
-            <div className="min-w-0"><p className="truncate text-xs text-muted-foreground">Platform administration</p><p className="truncate text-sm font-semibold">{pageTitle}</p></div>
+            <Button variant="outline" size="icon" className="lg:hidden" aria-label="নেভিগেশন খুলুন" onClick={() => setMobileNavOpen(true)}><Menu /></Button>
+            <div className="min-w-0"><p className="truncate text-xs text-muted-foreground">প্ল্যাটফর্ম প্রশাসন</p><p className="truncate text-sm font-semibold">{pageTitle}</p></div>
           </div>
           <div className="flex items-center gap-3 sm:gap-4">
-            {isLoading ? <span className="text-sm text-muted-foreground">Platform session যাচাই হচ্ছে…</span> : user ? <><div className="hidden text-right sm:block"><p className="max-w-48 truncate text-sm font-semibold">{user.name}</p><p className="text-xs text-muted-foreground">{user.role.replaceAll("_", " ")}</p></div><div aria-hidden="true" className="grid size-9 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{user.name.trim().slice(0, 1).toUpperCase()}</div><Button variant="outline" size="sm" onClick={handleLogout}><LogOut aria-hidden="true" /> <span className="hidden sm:inline">লগআউট</span></Button></> : null}
+            <LanguageSelect />
+            <ThemeToggle />
+            {isLoading ? <span className="text-sm text-muted-foreground">প্ল্যাটফর্ম সেশন যাচাই হচ্ছে…</span> : user ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger render={<button type="button" aria-label="অ্যাকাউন্ট মেনু" className="group flex max-w-[15rem] cursor-pointer items-center gap-2.5 rounded-xl border border-primary/30 bg-primary/10 py-1.5 pl-1.5 pr-2.5 text-left outline-none transition-colors hover:bg-primary/15 focus-visible:ring-2 focus-visible:ring-ring data-popup-open:border-primary/60 data-popup-open:bg-primary/15" />}>
+                  <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">{user.name.trim().charAt(0).toUpperCase()}</span>
+                  <span className="hidden min-w-0 flex-1 sm:block">
+                    <span className="block truncate text-sm font-semibold leading-tight text-foreground">{user.name}</span>
+                    <span className="block truncate text-xs leading-tight text-muted-foreground">{user.email}</span>
+                  </span>
+                  <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-primary transition-transform group-data-popup-open:rotate-180" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-64 border border-primary/20 bg-popover">
+                  <div className="flex items-center gap-3 rounded-md bg-primary/10 px-3 py-2.5">
+                    <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-base font-semibold text-primary-foreground">{user.name.trim().charAt(0).toUpperCase()}</span>
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold">{user.name}</p>
+                      <p className="truncate text-xs text-muted-foreground">{user.email}</p>
+                      <Badge variant="secondary" className="mt-1">{roleLabel[user.role] ?? user.role.replaceAll("_", " ")}</Badge>
+                    </div>
+                  </div>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem render={<Link href="/platform/profile" />} className="cursor-pointer py-2 focus:bg-primary/10 focus:text-foreground">
+                    <UserRound aria-hidden="true" /> প্রোফাইল
+                  </DropdownMenuItem>
+                  <DropdownMenuItem variant="destructive" className="cursor-pointer py-2" onClick={handleLogout}>
+                    <LogOut aria-hidden="true" /> লগআউট
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
           </div>
         </header>
-        <main className="mx-auto w-full max-w-[1500px] p-4 sm:p-6 lg:p-8">{isLoading ? <div className="grid min-h-64 place-items-center text-sm text-muted-foreground">Platform session যাচাই হচ্ছে…</div> : user ? children : null}</main>
+        <main className="mx-auto w-full max-w-[1500px] p-4 sm:p-6 lg:p-8">{isLoading ? <div className="grid min-h-64 place-items-center text-sm text-muted-foreground">প্ল্যাটফর্ম সেশন যাচাই হচ্ছে…</div> : user ? children : null}</main>
       </div>
     </div>
   );

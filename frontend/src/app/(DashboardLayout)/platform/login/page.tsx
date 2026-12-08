@@ -17,7 +17,7 @@ export default function PlatformLoginPage() {
           হোমপেজে ফিরুন
         </Link>
         <BrandLogo priority className="mb-8 w-48" />
-        <p className="text-sm font-semibold tracking-wide text-primary">BASHA DESK PLATFORM</p>
+        <p className="text-sm font-semibold tracking-wide text-primary">BASHA DESK প্ল্যাটফর্ম</p>
         <h1 className="mt-2 font-brand text-3xl">Platform প্রশাসন</h1>
         <p className="mt-2 text-sm text-muted-foreground">Super Admin এবং অনুমোদিত platform team-এর জন্য।</p>
         <div className="mt-7"><PlatformLoginForm /></div>

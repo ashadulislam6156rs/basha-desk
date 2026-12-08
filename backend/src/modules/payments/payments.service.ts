@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { Prisma, type PaymentMethod } from "@prisma/client";
 import { AppError } from "../../common/app-error.js";
 import { writeAudit } from "../../common/audit.js";
-import { canAccessProperty, type TenantActor } from "../../common/tenant-actor.js";
+import { paginationMeta, type ListQuery } from "../../common/list-query.js";
+import { canAccessProperty, scopedPropertyIds, type TenantActor } from "../../common/tenant-actor.js";
 
 type Tx = Prisma.TransactionClient;
 
@@ -109,4 +110,138 @@ export async function listRentAdvances(tx: Tx, actor: TenantActor, agreementId: 
     renter: payment.renter,
     property: payment.property,
   }));
+}
+
+// ------------------------------------------------------------------ payments API (list / receipt / record / void)
+
+const D = Prisma.Decimal;
+const OPEN_INVOICE = ["ISSUED", "PARTIALLY_PAID", "OVERDUE"] as const;
+
+const paymentSelect = {
+  id: true, receiptNumber: true, status: true, amount: true, currency: true, method: true, reference: true, paidAt: true, notes: true,
+  voidReason: true, voidedAt: true, createdAt: true, propertyId: true,
+  renter: { select: { id: true, fullName: true } },
+  property: { select: { id: true, name: true } },
+  recordedBy: { select: { id: true, name: true } },
+  paymentAllocationsByPayment: {
+    orderBy: { createdAt: "asc" as const },
+    select: { id: true, kind: true, amount: true, targetPeriodStart: true, reversedAt: true, agreement: { select: { id: true, number: true } }, invoice: { select: { id: true, number: true } } },
+  },
+} satisfies Prisma.PaymentSelect;
+
+type PaymentRow = Prisma.PaymentGetPayload<{ select: typeof paymentSelect }>;
+
+function presentPayment(p: PaymentRow) {
+  const { paymentAllocationsByPayment, ...rest } = p;
+  return {
+    ...rest,
+    amount: p.amount.toFixed(2),
+    allocations: paymentAllocationsByPayment.map((a) => ({ ...a, amount: a.amount.toFixed(2), targetMonth: a.targetPeriodStart ? monthKey(a.targetPeriodStart) : null })),
+  };
+}
+
+export type PaymentListFilter = { renterId?: string; propertyId?: string; method?: PaymentMethod; status?: "RECORDED" | "VOID"; from?: Date; to?: Date };
+
+export async function listPayments(tx: Tx, actor: TenantActor, query: ListQuery, filter: PaymentListFilter) {
+  const scoped = scopedPropertyIds(actor.scope);
+  const where: Prisma.PaymentWhereInput = {
+    tenantId: actor.tenantId,
+    ...(scoped ? { propertyId: scoped } : {}),
+    ...(filter.renterId ? { renterId: filter.renterId } : {}),
+    ...(filter.propertyId ? { propertyId: filter.propertyId } : {}),
+    ...(filter.method ? { method: filter.method } : {}),
+    ...(filter.status ? { status: filter.status } : {}),
+    ...(filter.from || filter.to ? { paidAt: { ...(filter.from ? { gte: filter.from } : {}), ...(filter.to ? { lt: new Date(filter.to.getTime() + 86_400_000) } : {}) } } : {}),
+    ...(query.search ? { OR: [{ receiptNumber: { contains: query.search, mode: "insensitive" } }, { reference: { contains: query.search, mode: "insensitive" } }, { renter: { fullName: { contains: query.search, mode: "insensitive" } } }] } : {}),
+  };
+  const [total, rows, sum] = await Promise.all([
+    tx.payment.count({ where }),
+    tx.payment.findMany({ where, orderBy: { [query.sort]: query.order }, skip: query.skip, take: query.take, select: paymentSelect }),
+    tx.payment.aggregate({ where: { ...where, status: "RECORDED" }, _sum: { amount: true } }),
+  ]);
+  return { items: rows.map(presentPayment), meta: { ...paginationMeta(query.page, query.pageSize, total), totalRecorded: (sum._sum.amount ?? new D(0)).toFixed(2) } };
+}
+
+async function findScopedPayment(tx: Tx, actor: TenantActor, id: string) {
+  const payment = await tx.payment.findFirst({ where: { id, tenantId: actor.tenantId }, select: paymentSelect });
+  if (!payment || (payment.propertyId && !canAccessProperty(actor.scope, payment.propertyId))) throw new AppError(404, "ERR_PAYMENT_NOT_FOUND", "Not Found", "Payment not found.");
+  return payment;
+}
+
+export async function getPayment(tx: Tx, actor: TenantActor, id: string) {
+  return presentPayment(await findScopedPayment(tx, actor, id));
+}
+
+export type RecordPaymentInput = { agreementId: string; amount: number; method: PaymentMethod; invoiceId?: string; reference?: string; paidAt?: Date; notes?: string; idempotencyKey?: string };
+
+/**
+ * Agreement এর বিপরীতে payment: invoiceId দিলে শুধু সেটিতে, না দিলে পুরনো due invoice থেকে (FIFO) বসে;
+ * বাড়তি অংশ CREDIT হিসেবে থাকে।
+ */
+export async function recordPayment(tx: Tx, actor: TenantActor, input: RecordPaymentInput) {
+  if (input.idempotencyKey) {
+    const existing = await tx.payment.findFirst({ where: { tenantId: actor.tenantId, idempotencyKey: input.idempotencyKey }, select: { id: true } });
+    if (existing) return getPayment(tx, actor, existing.id);
+  }
+  const agreement = await tx.agreement.findFirst({ where: { id: input.agreementId, tenantId: actor.tenantId }, select: { id: true, number: true, status: true, renterId: true, propertyId: true } });
+  if (!agreement || !canAccessProperty(actor.scope, agreement.propertyId)) throw new AppError(404, "ERR_AGREEMENT_NOT_FOUND", "Not Found", "Agreement not found.");
+  if (!["ACTIVE", "ENDING", "ENDED"].includes(agreement.status)) throw new AppError(409, "ERR_AGREEMENT_NOT_RUNNING", "Conflict", `Cannot take a payment on a ${agreement.status} agreement.`);
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`invoice_gen:${agreement.id}`}, 0))`;
+
+  const open = await tx.invoice.findMany({
+    where: { tenantId: actor.tenantId, agreementId: agreement.id, status: { in: [...OPEN_INVOICE] }, ...(input.invoiceId ? { id: input.invoiceId } : {}) },
+    orderBy: [{ dueDate: "asc" }, { periodStart: "asc" }],
+    select: { id: true, total: true, paidAmount: true, periodStart: true },
+  });
+  if (input.invoiceId && open.length === 0) throw new AppError(409, "ERR_INVOICE_NOT_PAYABLE", "Conflict", "This invoice is not open for payment.");
+
+  const paidAt = input.paidAt ?? new Date();
+  const receiptNumber = `RCP-${paidAt.toISOString().slice(0, 10).replaceAll("-", "")}-${randomUUID().slice(0, 8).toUpperCase()}`;
+  const payment = await tx.payment.create({
+    data: {
+      tenantId: actor.tenantId, propertyId: agreement.propertyId, renterId: agreement.renterId, receiptNumber, amount: input.amount, method: input.method,
+      reference: input.reference?.trim() || null, paidAt, recordedById: actor.userId, idempotencyKey: input.idempotencyKey ?? randomUUID(), notes: input.notes?.trim() || null,
+    },
+    select: { id: true },
+  });
+
+  let remaining = new D(input.amount);
+  for (const row of open) {
+    if (remaining.lte(0)) break;
+    await tx.$queryRaw`SELECT id FROM invoices WHERE id = ${row.id}::uuid FOR UPDATE`;
+    const fresh = await tx.invoice.findUniqueOrThrow({ where: { id: row.id }, select: { total: true, paidAmount: true } });
+    const applied = D.min(remaining, D.max(new D(0), fresh.total.minus(fresh.paidAmount)));
+    if (applied.lte(0)) continue;
+    await tx.paymentAllocation.create({ data: { tenantId: actor.tenantId, paymentId: payment.id, invoiceId: row.id, agreementId: agreement.id, targetPeriodStart: row.periodStart, amount: applied, kind: "INVOICE" } });
+    const paidAmount = fresh.paidAmount.plus(applied);
+    await tx.invoice.update({ where: { id: row.id }, data: { paidAmount, status: paidAmount.gte(fresh.total) ? "PAID" : "PARTIALLY_PAID", version: { increment: 1 } } });
+    remaining = remaining.minus(applied);
+  }
+  if (remaining.gt(0)) await tx.paymentAllocation.create({ data: { tenantId: actor.tenantId, paymentId: payment.id, agreementId: agreement.id, amount: remaining, kind: "CREDIT" } });
+
+  await writeAudit(tx, actor, "payment.record", "payment", payment.id, { after: { receiptNumber, agreementId: agreement.id, amount: input.amount, method: input.method, credit: remaining.toFixed(2) } });
+  return getPayment(tx, actor, payment.id);
+}
+
+/** Payment বাতিল: allocation গুলো reverse হয়, invoice এর paidAmount/status ফেরত আসে। */
+export async function voidPayment(tx: Tx, actor: TenantActor, id: string, input: { reason: string }, today: Date) {
+  const payment = await findScopedPayment(tx, actor, id);
+  if (payment.status === "VOID") throw new AppError(409, "ERR_INVALID_STATE", "Invalid State", "This payment is already void.");
+  const now = new Date();
+  for (const a of payment.paymentAllocationsByPayment) {
+    if (a.reversedAt) continue;
+    if (a.kind === "INVOICE" && a.invoice) {
+      await tx.$queryRaw`SELECT id FROM invoices WHERE id = ${a.invoice.id}::uuid FOR UPDATE`;
+      const inv = await tx.invoice.findUniqueOrThrow({ where: { id: a.invoice.id }, select: { paidAmount: true, dueDate: true, status: true } });
+      const paidAmount = D.max(new D(0), inv.paidAmount.minus(a.amount));
+      if (inv.status !== "VOID") {
+        const status = paidAmount.gt(0) ? "PARTIALLY_PAID" : inv.dueDate < today ? "OVERDUE" : "ISSUED";
+        await tx.invoice.update({ where: { id: a.invoice.id }, data: { paidAmount, status, version: { increment: 1 } } });
+      }
+    }
+    await tx.paymentAllocation.update({ where: { id: a.id }, data: { reversedAt: now } });
+  }
+  await tx.payment.update({ where: { id }, data: { status: "VOID", voidReason: input.reason, voidedAt: now, voidedById: actor.userId } });
+  await writeAudit(tx, actor, "payment.void", "payment", id, { before: { status: "RECORDED" }, after: { status: "VOID", reason: input.reason } });
+  return getPayment(tx, actor, id);
 }
