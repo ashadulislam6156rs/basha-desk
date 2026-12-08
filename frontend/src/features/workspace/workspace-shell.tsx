@@ -23,6 +23,7 @@ import { pick, SOURCE_LANGUAGE } from "@/lib/ui-language";
 import type { AppLocale } from "@/lib/format";
 import { isActive, visibleNav, type NavItem } from "./nav";
 import { useWorkspace } from "./use-workspace";
+import { WorkspaceNotificationBell } from "./components/workspace-notification-bell";
 
 /**
  * Workspace shell (AppFlow §1.4, UI Spec §6.8):
@@ -115,6 +116,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
           </div>
           <div className="flex items-center gap-2">
             <LanguageSelect />
+            <WorkspaceNotificationBell />
             <ThemeToggle />
             <DropdownMenu>
               <DropdownMenuTrigger render={<button type="button" aria-label={pick(language, "অ্যাকাউন্ট মেনু", "Account menu")} className="group flex max-w-[15rem] cursor-pointer items-center gap-2.5 rounded-xl border border-primary/30 bg-primary/10 py-1.5 pl-1.5 pr-2.5 text-left outline-none transition-colors hover:bg-primary/15 focus-visible:ring-2 focus-visible:ring-ring data-popup-open:border-primary/60 data-popup-open:bg-primary/15" />}>

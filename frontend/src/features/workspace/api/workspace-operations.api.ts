@@ -1,0 +1,23 @@
+import { cleanParams } from "@/hooks/use-list-params";
+import { apiClient } from "@/lib/api/axios-instance";
+import type { DataEnvelope, ListParams, PageMeta } from "@/lib/api/types";
+
+export type MaintenanceRequest = { id: string; title: string; description: string; status: "OPEN" | "IN_PROGRESS" | "RESOLVED" | "CLOSED"; priority: "LOW" | "MEDIUM" | "HIGH" | "URGENT"; createdAt: string; property: { id: string; name: string }; space: { id: string; code: string } | null; renter: { id: string; fullName: string } | null; assignedTo: { id: string; name: string } | null; comments?: Array<{ id: string; body: string; createdAt: string; author: { name: string } }>; commentCount: number; attachmentCount: number };
+export type MaintenanceAttachment = { id: string; document: { originalName: string; mimeType: string; sizeBytes: string } };
+export async function listMaintenance(params: ListParams) { const r = await apiClient.get<{ items: MaintenanceRequest[]; meta: PageMeta & { statusCounts: Record<string, number> } }>("/maintenance", { params: cleanParams(params) }); return r.data; }
+export async function getMaintenance(id: string) { const r = await apiClient.get<DataEnvelope<MaintenanceRequest>>(`/maintenance/${id}`); return r.data.data; }
+export async function createMaintenance(input: { propertyId: string; title: string; description: string; priority: MaintenanceRequest["priority"] }) { const r = await apiClient.post<DataEnvelope<MaintenanceRequest>>("/maintenance", input); return r.data.data; }
+export async function setMaintenanceStatus(id: string, status: MaintenanceRequest["status"], note?: string) { const r = await apiClient.post<DataEnvelope<MaintenanceRequest>>(`/maintenance/${id}/status`, { status, ...(note ? { note } : {}) }); return r.data.data; }
+export async function assignMaintenance(id: string, assignedToId: string | null) { const r = await apiClient.post<DataEnvelope<MaintenanceRequest>>(`/maintenance/${id}/assign`, { assignedToId }); return r.data.data; }
+export async function addMaintenanceComment(id: string, body: string) { const r = await apiClient.post<DataEnvelope<MaintenanceRequest>>(`/maintenance/${id}/comments`, { body }); return r.data.data; }
+export async function listMaintenanceAttachments(id: string) { const r = await apiClient.get<DataEnvelope<MaintenanceAttachment[]>>(`/maintenance/${id}/attachments`); return r.data.data; }
+export async function uploadMaintenanceAttachment(id: string, file: File) { const r = await apiClient.post<DataEnvelope<MaintenanceAttachment>>(`/maintenance/${id}/attachments`, file, { headers: { "Content-Type": "application/octet-stream", "X-Document-Name": encodeURIComponent(file.name), "X-Document-Mime": file.type }, timeout: 60_000 }); return r.data.data; }
+export async function downloadMaintenanceAttachment(id: string, attachmentId: string, name: string) { const r = await apiClient.get<Blob>(`/maintenance/${id}/attachments/${attachmentId}/download`, { responseType: "blob" }); const url = URL.createObjectURL(r.data); const a = document.createElement("a"); a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url); }
+
+export type Notice = { id: string; title: string; body: string; audience: "ALL" | "PROPERTY" | "SELECTED"; propertyId: string | null; property: { id: string; name: string } | null; channels: Array<"IN_APP" | "SMS" | "EMAIL">; sentAt: string | null; createdAt: string; recipientCount: number; readCount?: number; recipients?: Array<{ id: string; renter: { fullName: string; phone: string }; readAt: string | null }> };
+export async function listNotices(params: ListParams) { const r = await apiClient.get<{ items: Notice[]; meta: PageMeta }>("/notices", { params: cleanParams(params) }); return r.data; }
+export async function getNotice(id: string) { const r = await apiClient.get<DataEnvelope<Notice>>(`/notices/${id}`); return r.data.data; }
+export async function createNotice(input: { title: string; body: string; audience: Notice["audience"]; propertyId?: string | null; renterIds?: string[]; channels: Notice["channels"] }) { const r = await apiClient.post<DataEnvelope<Notice>>("/notices", input); return r.data.data; }
+export async function updateNotice(id: string, input: { title?: string; body?: string; channels?: Notice["channels"]; propertyId?: string | null; renterIds?: string[] }) { const r = await apiClient.patch<DataEnvelope<Notice>>(`/notices/${id}`, input); return r.data.data; }
+export async function sendNotice(id: string) { const r = await apiClient.post<DataEnvelope<Notice>>(`/notices/${id}/send`); return r.data.data; }
+export async function deleteNotice(id: string) { await apiClient.delete(`/notices/${id}`); }

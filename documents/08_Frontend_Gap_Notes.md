@@ -37,6 +37,17 @@ Workspace menu at the time of review showed Dashboard, Properties, Spaces, Space
 4. Maintenance and Notices.
 5. Ledger, Imports, Workspace Audit, and Documents.
 
+## Implementation progress (2026-12-08)
+
+- Payments: invoice payment form with idempotency key, payment list, and permission-gated void workflow added.
+- Deposits: list, transaction history, and deposit-to-open-invoice adjustment added.
+- Expenses: list, create, category create/activate/deactivate, receipt attach/download, and void added.
+- Reports: summary, rent roll, dues/aging, collections, occupancy, and profit/loss views with CSV export added.
+- Maintenance: request list/create, status transitions, assignment, comments, and attachment upload/download added.
+- Notices: audience/channel selection, draft creation, recipient/read details, send confirmation, and draft deletion added; SMS/email are queued for the notification worker.
+- Frontend TypeScript check still reports existing errors in generated platform route types, agreement advance payment input, and workspace access settings; no errors were reported in the new module files at the last check.
+- Still to implement: Notifications UI, Documents UI, Ledger UI, Imports, and Workspace Audit.
+
 ## Review notes
 
 - This is a user-provided snapshot, not a verified code audit.

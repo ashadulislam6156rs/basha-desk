@@ -1,4 +1,4 @@
-import { Building2, CreditCard, DoorOpen, FileText, LayoutDashboard, Layers, ReceiptText, Settings, UsersRound, Wallet, PiggyBank, type LucideIcon } from "lucide-react";
+import { Building2, CreditCard, DoorOpen, FileText, LayoutDashboard, Layers, ReceiptText, Settings, UsersRound, Wallet, PiggyBank, ChartNoAxesCombined, Wrench, Bell, type LucideIcon } from "lucide-react";
 
 export type NavItem = {
   label: string;
@@ -21,6 +21,10 @@ export const WORKSPACE_NAV: NavItem[] = [
   { label: "ইনভয়েস", labelEn: "Invoices", href: "/invoices", icon: ReceiptText, permission: "invoice.view", bottom: true },
   { label: "পেমেন্ট", labelEn: "Payments", href: "/payments", icon: Wallet, permission: "payment.view" },
   { label: "জামানত", labelEn: "Deposits", href: "/deposits", icon: PiggyBank, permission: "deposit.view" },
+  { label: "খরচ", labelEn: "Expenses", href: "/expenses", icon: ReceiptText, permission: "expense.view" },
+  { label: "রিপোর্ট", labelEn: "Reports", href: "/reports", icon: ChartNoAxesCombined, permission: "report.view" },
+  { label: "মেরামত", labelEn: "Maintenance", href: "/maintenance", icon: Wrench, permission: "maintenance.view" },
+  { label: "নোটিশ", labelEn: "Notices", href: "/notices", icon: Bell, permission: "notice.view" },
   { label: "চার্জের ধরন", labelEn: "Charge Types", href: "/charge-types", icon: ReceiptText, permission: "agreement.view" },
   { label: "সেটিংস", labelEn: "Settings", href: "/settings", icon: Settings },
 ];
