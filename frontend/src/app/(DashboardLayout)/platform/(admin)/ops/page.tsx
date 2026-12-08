@@ -6,9 +6,9 @@ export default function PlatformOpsPage() {
   return (
     <div className="space-y-6">
       <div>
-        <p className="text-sm font-semibold text-primary">SYSTEM OPERATIONS</p>
-        <h1 className="mt-1 font-brand text-3xl">Operations</h1>
-        <p className="mt-2 max-w-2xl text-sm text-muted-foreground">Scheduled job run history দেখুন, অনুমোদিত job হাতে চালান, এবং ব্যর্থ run retry করুন।</p>
+        <p className="text-sm font-semibold text-primary">সিস্টেম পরিচালনা</p>
+        <h1 className="mt-1 font-brand text-3xl">অপারেশনস</h1>
+        <p className="mt-2 max-w-2xl text-sm text-muted-foreground">নির্ধারিত জব রানের ইতিহাস দেখুন, অনুমোদিত জব হাতে চালান, এবং ব্যর্থ রান আবার চালান।</p>
       </div>
       <PlatformOpsPanel />
     </div>

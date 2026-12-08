@@ -5,6 +5,7 @@ import { accessRouter } from "../modules/access/access.routes.js";
 import { agreementsRouter, chargeTypesRouter } from "../modules/agreements/agreements.routes.js";
 import { authRouter } from "../modules/auth/auth.routes.js";
 import { invoicesRouter } from "../modules/billing/invoices.routes.js";
+import { paymentsRouter } from "../modules/payments/payments.routes.js";
 import { platformRouter } from "../modules/platform/platform.routes.js";
 import { siteContentRouter } from "../modules/site-content/site-content.routes.js";
 import { buildingsRouter, floorsRouter } from "../modules/properties/buildings.routes.js";
@@ -29,6 +30,7 @@ apiRouter.use("/renters", rentersRouter);
 apiRouter.use("/agreements", agreementsRouter);
 apiRouter.use("/charge-types", chargeTypesRouter);
 apiRouter.use("/invoices", invoicesRouter);
+apiRouter.use("/payments", paymentsRouter);
 
 apiRouter.get("/", (_request, response) => {
   response.json({ name: "Basha Desk API", version: "v1" });
