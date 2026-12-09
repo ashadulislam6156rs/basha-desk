@@ -1,5 +1,7 @@
 "use client";
 
+import { UserAvatar } from "@/components/common/profile/user-avatar";
+import { getAvatarBlob } from "@/features/auth/api/auth.api";
 import { ChevronDown, LogOut, Menu, MoreHorizontal, PanelLeftClose, PanelLeftOpen, UserRound, CreditCard } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
@@ -120,7 +122,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             <ThemeToggle />
             <DropdownMenu>
               <DropdownMenuTrigger render={<button type="button" aria-label={pick(language, "অ্যাকাউন্ট মেনু", "Account menu")} className="group flex max-w-[15rem] cursor-pointer items-center gap-2.5 rounded-xl border border-primary/30 bg-primary/10 py-1.5 pl-1.5 pr-2.5 text-left outline-none transition-colors hover:bg-primary/15 focus-visible:ring-2 focus-visible:ring-ring data-popup-open:border-primary/60 data-popup-open:bg-primary/15" />}>
-                <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">{(user?.name ?? "?").trim().charAt(0).toUpperCase()}</span>
+                <UserAvatar name={user?.name ?? "?"} version={user?.avatarVersion} scope="tenant" load={getAvatarBlob} className="size-9 bg-primary text-sm text-primary-foreground" />
                 <span className="hidden min-w-0 flex-1 sm:block">
                   <span className="block truncate text-sm font-semibold leading-tight text-foreground">{user?.name}</span>
                   <span className="block truncate text-xs leading-tight text-muted-foreground">{user?.email ?? user?.phone}</span>
@@ -129,7 +131,7 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-64 border border-primary/20 bg-popover">
                 <div className="flex items-center gap-3 rounded-md bg-primary/10 px-3 py-2.5">
-                  <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-base font-semibold text-primary-foreground">{(user?.name ?? "?").trim().charAt(0).toUpperCase()}</span>
+                  <UserAvatar name={user?.name ?? "?"} version={user?.avatarVersion} scope="tenant" load={getAvatarBlob} className="size-10 bg-primary text-base text-primary-foreground" />
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold">{user?.name}</p>
                     <p className="truncate text-xs text-muted-foreground">{user?.email ?? user?.phone}</p>

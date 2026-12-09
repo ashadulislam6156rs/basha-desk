@@ -1,13 +1,12 @@
 import express, { Router, type Request, type Response } from "express";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { AppError } from "../../common/app-error.js";
 import { parseListQuery, paginationMeta } from "../../common/list-query.js";
 import { prisma } from "../../db/prisma.js";
-import { env } from "../../config/env.js";
+import { blob, publicAssetKey } from "../documents/documents.blobstore.js";
+import { optimizeFile } from "../documents/documents.optimize.js";
 import { DEFAULT_WEBSITE_SETTINGS } from "../site-content/site-content.routes.js";
 import { blogPlainText, sanitizeBlogHtml } from "./blog-html.js";
 
@@ -66,21 +65,21 @@ platformWebsiteRouter.post("/uploads", express.raw({ type: "application/octet-st
   if (!format) throw new AppError(422, "ERR_IMAGE_TYPE", "Validation Error", "Use a valid JPEG, PNG, WebP, or ICO image.");
   if (request.body.length === 0 || request.body.length > MAX_IMAGE_BYTES) throw new AppError(422, "ERR_IMAGE_SIZE", "Validation Error", "Image must be between 1 byte and 5 MB.");
   const filename = `${randomUUID()}.${format.ext}`;
-  const directory = path.resolve(process.cwd(), env.DOCUMENT_STORAGE_DIR, "site-assets");
-  await mkdir(directory, { recursive: true, mode: 0o755 });
-  const filepath = path.join(directory, filename);
-  await writeFile(filepath, request.body, { flag: "wx", mode: 0o644 });
-  const checksum = createHash("sha256").update(request.body).digest("hex");
+  // ছবি optimize (ICO অপরিবর্তিত); নষ্ট ছবি → 422
+  const stored = await optimizeFile(mime, request.body).then((r) => r.body).catch(() => { throw new AppError(422, "ERR_IMAGE_TYPE", "Validation Error", "The image could not be processed."); });
+  const key = publicAssetKey(filename);
+  await blob.put(key, stored, mime);
+  const checksum = createHash("sha256").update(stored).digest("hex");
   try {
     await prisma.platformAuditLog.create({ data: {
       platformUserId: actorId(response), action: "platform.website_image.upload", entityType: "website_asset", entityId: filename,
-      after: { mimeType: mime, sizeBytes: request.body.length, checksumSha256: checksum }, ip: request.ip, requestId: String(request.id),
+      after: { mimeType: mime, sizeBytes: stored.length, checksumSha256: checksum }, ip: request.ip, requestId: String(request.id),
     } });
   } catch (error) {
-    await rm(filepath, { force: true });
+    await blob.remove(key).catch(() => undefined);
     throw error;
   }
-  request.log?.info({ filename, mime, sizeBytes: request.body.length, checksum, uploadedBy: actorId(response) }, "Website image uploaded");
+  request.log?.info({ filename, mime, sizeBytes: stored.length, checksum, uploadedBy: actorId(response) }, "Website image uploaded");
   response.status(201).json({ url: `${request.protocol}://${request.get("host")}/api/v1/site-content/assets/${filename}` });
 });
 

@@ -2,11 +2,16 @@ import { Router } from "express";
 import { loginRateLimit } from "../../middleware/rate-limit.js";
 import { resolveTenantContext } from "../../middleware/tenant-context.js";
 import {
+  changePasswordController,
+  clearAvatarController,
+  getAvatarController,
   loginController,
   logoutController,
   profileController,
+  setAvatarController,
   updateProfileController,
 } from "./auth.controller.js";
+import { avatarBody } from "../profile/profile.common.js";
 import {
   requireTenantSession,
   requireTrustedOrigin,
@@ -40,3 +45,15 @@ authRouter.post(
   requireTrustedOrigin,
   logoutController,
 );
+
+authRouter.post(
+  "/change-password",
+  resolveTenantContext,
+  requireTenantSession,
+  requireTrustedOrigin,
+  loginRateLimit,
+  changePasswordController,
+);
+authRouter.get("/avatar", resolveTenantContext, requireTenantSession, getAvatarController);
+authRouter.put("/avatar", resolveTenantContext, requireTenantSession, requireTrustedOrigin, avatarBody, setAvatarController);
+authRouter.delete("/avatar", resolveTenantContext, requireTenantSession, requireTrustedOrigin, clearAvatarController);

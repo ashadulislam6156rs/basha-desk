@@ -97,7 +97,7 @@ export async function createWorkspaceRole(input: WorkspaceRoleInput) {
   return response.data.data;
 }
 
-export async function updateWorkspaceRole(id: string, input: Omit<WorkspaceRoleInput, "code" | "baseRoleId">) {
+export async function updateWorkspaceRole(id: string, input: Omit<WorkspaceRoleInput, "code" | "baseRoleId" | "description"> & { description?: string | null }) {
   const response = await apiClient.patch<DataEnvelope<WorkspaceRole>>(`/access/roles/${id}`, input);
   return response.data.data;
 }

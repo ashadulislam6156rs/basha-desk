@@ -1,12 +1,10 @@
 import { Router } from "express";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import { z } from "zod";
 import { blogContentToHtml, readingMinutes } from "../platform-website/blog-html.js";
 import { AppError } from "../../common/app-error.js";
 import { parseListQuery, paginationMeta } from "../../common/list-query.js";
 import { prisma } from "../../db/prisma.js";
-import { env } from "../../config/env.js";
+import { blob, publicAssetKey } from "../documents/documents.blobstore.js";
 import { publicCommentRateLimit } from "../../middleware/rate-limit.js";
 
 export const siteContentRouter = Router();
@@ -35,7 +33,7 @@ siteContentRouter.get("/assets/:filename", async (request, response, next) => {
   if (!match) return next(new AppError(404, "ERR_SITE_ASSET_NOT_FOUND", "Not Found", "Website image not found."));
   const mime = ({ jpg: "image/jpeg", png: "image/png", webp: "image/webp", ico: "image/x-icon" } as const)[match[2] as "jpg" | "png" | "webp" | "ico"];
   try {
-    const content = await readFile(path.resolve(process.cwd(), env.DOCUMENT_STORAGE_DIR, "site-assets", filename));
+    const content = await blob.get(publicAssetKey(filename));
     response.setHeader("Content-Type", mime);
     response.setHeader("Cache-Control", "public, max-age=31536000, immutable");
     response.setHeader("Cross-Origin-Resource-Policy", "cross-origin");

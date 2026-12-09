@@ -3,7 +3,9 @@ import { AppError } from "../../common/app-error.js";
 import { runInTenant } from "../../common/tenant-handler.js";
 import type { TenantActor } from "../../common/tenant-actor.js";
 import type { Prisma } from "@prisma/client";
+import { pipeline } from "node:stream/promises";
 import { MAX_BYTES } from "./documents.storage.js";
+import { blob } from "./documents.blobstore.js";
 
 type Tx = Prisma.TransactionClient;
 
@@ -17,18 +19,22 @@ export function uploadedFile(req: Request) {
   return { body: req.body, name: String(req.get("x-document-name") ?? "document"), mime: req.get("x-document-mime") ?? "" };
 }
 
-/** ডাউনলোড: service থেকে {filePath, document} নিয়ে ফাইল পাঠায়। */
-export function downloadHandler(load: (req: Request, tx: Tx, actor: TenantActor) => Promise<{ filePath: string; document: { mimeType: string; originalName: string } }>): RequestHandler {
+/** storage থেকে ফাইল stream করে attachment হিসেবে পাঠায় (local ও S3 দুই driver এ একই)। */
+export async function sendStoredFile(res: Response, file: { storageKey: string; document: { mimeType: string; originalName: string } }) {
+  const stream = await blob.stream(file.storageKey);
+  res.attachment(file.document.originalName);
+  res.setHeader("Content-Type", file.document.mimeType);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  await pipeline(stream, res);
+}
+
+/** ডাউনলোড: service থেকে {storageKey, document} নিয়ে ফাইল পাঠায়। */
+export function downloadHandler(load: (req: Request, tx: Tx, actor: TenantActor) => Promise<{ storageKey: string; document: { mimeType: string; originalName: string } }>): RequestHandler {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
       const file = await runInTenant(req, res, (tx, actor) => load(req, tx, actor));
-      res.setHeader("Content-Type", file.document.mimeType);
-      res.setHeader("Cache-Control", "private, no-store");
-      res.setHeader("X-Content-Type-Options", "nosniff");
-      // storage root `.data/...` — dot-folder allow; filePath diskPath() দিয়ে root এ সীমাবদ্ধ
-      res.download(file.filePath, file.document.originalName, { dotfiles: "allow" }, (error) => {
-        if (error && !res.headersSent) next(error);
-      });
+      await sendStoredFile(res, file);
     } catch (error) { next(error); }
   };
 }

@@ -569,6 +569,7 @@ model PlatformUser {
   name String
   passwordHash String @map("password_hash")
   roleId String @db.Uuid @map("role_id")
+  avatarKey String? @map("avatar_key")
   isActive Boolean @default(true) @map("is_active")
   deletedAt DateTime? @db.Timestamptz(6) @map("deleted_at")
   emailVerifiedAt DateTime? @default(now()) @db.Timestamptz(6) @map("email_verified_at")
@@ -862,6 +863,8 @@ model User {
   passwordHash String? @map("password_hash")
   locale String @default("bn")
   theme String @default("system")
+  // প্রোফাইল ছবির storage key (private blob); null = ছবি নেই
+  avatarKey String? @map("avatar_key")
   isActive Boolean @default(true) @map("is_active")
   failedLoginCount Int @default(0) @map("failed_login_count")
   lockedUntil DateTime? @db.Timestamptz(6) @map("locked_until")

@@ -183,6 +183,14 @@ const MESSAGES: Record<string, [bn: string, en: string]> = {
     "ইনভয়েসে পেমেন্ট আছে। আগে পেমেন্ট ফেরত দিন।",
     "The invoice has payments. Refund the payments first.",
   ],
+  ERR_CURRENT_PASSWORD: [
+    "বর্তমান পাসওয়ার্ডটি ঠিক নয়।",
+    "The current password is incorrect.",
+  ],
+  ERR_AVATAR_TYPE: [
+    "শুধু JPEG, PNG বা WebP ছবি দেওয়া যাবে।",
+    "Only JPEG, PNG or WebP images are allowed.",
+  ],
   ERR_NID_ENCRYPTION_UNAVAILABLE: [
     "এই সার্ভারে NID সংরক্ষণ চালু নেই।",
     "NID storage is not enabled on this server.",

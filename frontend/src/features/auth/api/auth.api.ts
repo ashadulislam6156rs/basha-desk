@@ -35,3 +35,23 @@ export async function logout() {
   });
   clearDevelopmentTenantSlug();
 }
+
+export async function changePassword(input: { currentPassword: string; newPassword: string }) {
+  await apiClient.post("/auth/change-password", input);
+}
+
+export async function getAvatarBlob() {
+  const response = await apiClient.get<Blob>("/auth/avatar", { responseType: "blob" });
+  return response.data;
+}
+
+export async function uploadAvatar(file: Blob) {
+  const response = await apiClient.put<DataEnvelope<{ avatarVersion: string | null }>>("/auth/avatar", file, {
+    headers: { "Content-Type": "application/octet-stream" },
+  });
+  return response.data.data;
+}
+
+export async function removeAvatar() {
+  await apiClient.delete("/auth/avatar");
+}

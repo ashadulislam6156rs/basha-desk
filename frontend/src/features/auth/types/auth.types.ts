@@ -6,6 +6,8 @@ export type TenantProfile = {
     phone: string | null;
     locale: string;
     theme: "light" | "dark" | "system";
+    /** প্রোফাইল ছবি থাকলে তার সংস্করণ (cache-bust); না থাকলে null */
+    avatarVersion: string | null;
   };
   tenant: {
     id: string;
