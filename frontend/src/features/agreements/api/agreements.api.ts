@@ -57,7 +57,7 @@ export async function listRentAdvances(id: string) {
   return response.data.data;
 }
 
-export async function recordRentAdvance(id: string, input: { amount: number; targetMonth: string; method: RentAdvance["method"]; reference?: string; notes?: string }) {
+export async function recordRentAdvance(id: string, input: { amount: number; targetMonth: string; method: RentAdvance["method"]; reference?: string; paidAt?: string; notes?: string }) {
   const response = await apiClient.post<DataEnvelope<RentAdvance>>(`/agreements/${id}/rent-advances`, input);
   return response.data.data;
 }

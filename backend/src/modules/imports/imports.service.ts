@@ -194,13 +194,13 @@ export async function getImportErrorReport(tx: Tx, actor: TenantActor, id: strin
   const row = await tx.importJob.findUniqueOrThrow({ where: { id }, select: { errorReportDocument: { select: { id: true, storageKey: true, originalName: true, mimeType: true, deletedAt: true } } } });
   const doc = row.errorReportDocument;
   if (!doc || doc.deletedAt) throw new AppError(404, "ERR_DOCUMENT_NOT_FOUND", "Not Found", "This import has no error report.");
-  return { document: doc, filePath: await resolveStoredFile(doc) };
+  return { document: doc, storageKey: await resolveStoredFile(doc) };
 }
 
 export async function getImportFile(tx: Tx, actor: TenantActor, id: string) {
   const job = await findJob(tx, actor, id);
   const doc = await tx.document.findFirstOrThrow({ where: { id: job.fileDocument.id, tenantId: actor.tenantId }, select: { id: true, storageKey: true, originalName: true, mimeType: true } });
-  return { document: doc, filePath: await resolveStoredFile(doc) };
+  return { document: doc, storageKey: await resolveStoredFile(doc) };
 }
 
 export { removeStoredDocument };

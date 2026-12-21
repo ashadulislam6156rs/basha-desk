@@ -1,10 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, rm, stat, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { AppError } from "../../common/app-error.js";
 import { writeAudit } from "../../common/audit.js";
 import type { TenantActor } from "../../common/tenant-actor.js";
-import { ALLOWED, MAX_BYTES, diskPath, fail, matchesMagic, removeStoredDocument, safeName } from "../documents/documents.storage.js";
+import { ALLOWED, MAX_BYTES, fail, matchesMagic, prepareUpload, removeStoredDocument, resolveStoredFile, safeName } from "../documents/documents.storage.js";
+import { blob } from "../documents/documents.blobstore.js";
 import type { Prisma } from "@prisma/client";
 import { findScopedRenter } from "./renters.service.js";
 
@@ -23,24 +22,23 @@ export async function uploadRenterDocument(tx: Tx, actor: TenantActor, renterId:
   await findScopedRenter(tx, actor, renterId);
   const format = ALLOWED[mime as keyof typeof ALLOWED];
   if (!format || !matchesMagic(mime, body)) fail("ERR_DOCUMENT_TYPE", "Only valid PDF, JPEG, PNG, or WebP files are allowed.");
-  if (body.byteLength === 0 || body.byteLength > MAX_BYTES) fail("ERR_DOCUMENT_SIZE", "Document must be between 1 byte and 10 MB.");
+  if (body.byteLength === 0 || body.byteLength > MAX_BYTES) fail("ERR_DOCUMENT_SIZE", `Document must be between 1 byte and ${MAX_BYTES / 1024 / 1024} MB.`);
   const docKind = ["NID_FRONT", "NID_BACK", "PHOTO", "AGREEMENT_SCAN", "OTHER"].includes(kind) ? kind as "NID_FRONT" | "NID_BACK" | "PHOTO" | "AGREEMENT_SCAN" | "OTHER" : null;
   if (!docKind) fail("ERR_DOCUMENT_KIND", "Select a valid document type.");
   const id = randomUUID();
-  const key = path.join(actor.tenantId, "renters", renterId, `${id}.${format.ext}`);
-  const target = diskPath(key);
-  await mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
-  await writeFile(target, body, { flag: "wx", mode: 0o600 });
+  const stored = await prepareUpload(mime, body);
+  const key = [actor.tenantId, "renters", renterId, `${id}.${format.ext}`].join("/");
+  await blob.put(key, stored, mime);
   try {
     const doc = await tx.document.create({ data: {
       id, tenantId: actor.tenantId, storageKey: key, originalName: safeName(name), mimeType: mime,
-      sizeBytes: BigInt(body.byteLength), checksumSha256: createHash("sha256").update(body).digest("hex"), uploadedById: actor.userId,
+      sizeBytes: BigInt(stored.byteLength), checksumSha256: createHash("sha256").update(stored).digest("hex"), uploadedById: actor.userId,
     } });
     const link = await tx.renterDocument.create({ data: { tenantId: actor.tenantId, renterId, documentId: doc.id, kind: docKind } });
-    await writeAudit(tx, actor, "renter.document.upload", "renter_document", link.id, { after: { kind: docKind, mimeType: mime, sizeBytes: body.byteLength } });
+    await writeAudit(tx, actor, "renter.document.upload", "renter_document", link.id, { after: { kind: docKind, mimeType: mime, sizeBytes: stored.byteLength } });
     return { id: link.id, kind: link.kind, createdAt: link.createdAt, document: { id: doc.id, originalName: doc.originalName, mimeType: doc.mimeType, sizeBytes: doc.sizeBytes.toString(), createdAt: doc.createdAt } };
   } catch (error) {
-    await rm(target, { force: true });
+    await blob.remove(key).catch(() => undefined);
     throw error;
   }
 }
@@ -52,9 +50,7 @@ export async function getRenterDocument(tx: Tx, actor: TenantActor, renterId: st
     select: { id: true, kind: true, document: { select: { id: true, storageKey: true, originalName: true, mimeType: true } } },
   });
   if (!row) fail("ERR_DOCUMENT_NOT_FOUND", "Document not found.", 404);
-  const filePath = diskPath(row.document.storageKey);
-  try { await stat(filePath); } catch { fail("ERR_DOCUMENT_NOT_FOUND", "Document file is unavailable.", 404); }
-  return { ...row, filePath };
+  return { ...row, storageKey: await resolveStoredFile(row.document) };
 }
 
 export async function deleteRenterDocument(tx: Tx, actor: TenantActor, renterId: string, linkId: string) {

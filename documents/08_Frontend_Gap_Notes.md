@@ -46,7 +46,9 @@ Workspace menu at the time of review showed Dashboard, Properties, Spaces, Space
 - Maintenance: request list/create, status transitions, assignment, comments, and attachment upload/download added.
 - Notices: audience/channel selection, draft creation, recipient/read details, send confirmation, and draft deletion added; SMS/email are queued for the notification worker.
 - Frontend TypeScript check still reports existing errors in generated platform route types, agreement advance payment input, and workspace access settings; no errors were reported in the new module files at the last check.
-- Still to implement: Notifications UI, Documents UI, Ledger UI, Imports, and Workspace Audit.
+- Notifications: top-bar bell, unread count, recent notification list, read/mark-all-read/dismiss, and internal link navigation added.
+- Still to implement: Documents UI, Ledger UI, Imports UI, and Workspace Audit UI.
+- Next suggested step: Documents UI (upload, preview/download), followed by Ledger, Imports, and Workspace Audit.
 
 ## Review notes
 

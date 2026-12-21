@@ -185,7 +185,7 @@ export async function getMaintenanceAttachment(tx: Tx, actor: TenantActor, id: s
   await findScoped(tx, actor, id);
   const row = await tx.maintenanceAttachment.findFirst({ where: { id: attachmentId, tenantId: actor.tenantId, requestId: id, document: { deletedAt: null } }, select: { document: { select: docSelect } } });
   if (!row) throw new AppError(404, "ERR_DOCUMENT_NOT_FOUND", "Not Found", "Attachment not found.");
-  return { document: row.document, filePath: await resolveStoredFile(row.document) };
+  return { document: row.document, storageKey: await resolveStoredFile(row.document) };
 }
 
 export async function removeMaintenanceAttachment(tx: Tx, actor: TenantActor, id: string, attachmentId: string) {

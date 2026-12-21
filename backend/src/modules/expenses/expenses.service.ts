@@ -168,7 +168,7 @@ export async function getExpenseReceipt(tx: Tx, actor: TenantActor, id: string) 
   const row = await tx.expense.findUnique({ where: { id }, select: { receiptDocument: { select: { ...receiptDoc, deletedAt: true } } } });
   const doc = row?.receiptDocument;
   if (!doc || doc.deletedAt) throw new AppError(404, "ERR_DOCUMENT_NOT_FOUND", "Not Found", "This expense has no receipt.");
-  return { document: doc, filePath: await resolveStoredFile(doc) };
+  return { document: doc, storageKey: await resolveStoredFile(doc) };
 }
 
 export async function removeExpenseReceipt(tx: Tx, actor: TenantActor, id: string) {

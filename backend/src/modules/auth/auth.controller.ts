@@ -6,11 +6,15 @@ import {
 } from "./auth.middleware.js";
 import {
   profileData,
+  changeTenantPassword,
+  clearTenantAvatar,
+  setTenantAvatar,
   signInTenantUser,
   signOutTenantSession,
   TenantAccountLockedError,
   updateTenantProfile,
 } from "./auth.service.js";
+import { avatarVersion, passwordChangeSchema, sendAvatar } from "../profile/profile.common.js";
 import {
   assertBcryptPasswordLength,
   loginSchema,
@@ -91,5 +95,31 @@ export const logoutController: RequestHandler = async (request, response) => {
     requestId: String(request.id),
   });
   clearTenantSessionCookie(response);
+  response.status(204).end();
+};
+
+export const changePasswordController: RequestHandler = async (request, response) => {
+  const input = passwordChangeSchema.parse(request.body);
+  const tenant = response.locals.tenantContext;
+  const auth = response.locals.tenantAuth;
+  await changeTenantPassword(tenant.id, auth.user, auth.sessionId, input, { ip: request.ip, requestId: String(request.id) });
+  response.status(204).end();
+};
+
+export const getAvatarController: RequestHandler = async (_request, response) => {
+  await sendAvatar(response, response.locals.tenantAuth.user.avatarKey);
+};
+
+export const setAvatarController: RequestHandler = async (request, response) => {
+  const tenant = response.locals.tenantContext;
+  const auth = response.locals.tenantAuth;
+  const user = await setTenantAvatar(tenant.id, auth.user, request.body, { ip: request.ip, requestId: String(request.id) });
+  response.json({ data: { avatarVersion: avatarVersion(user.avatarKey) } });
+};
+
+export const clearAvatarController: RequestHandler = async (request, response) => {
+  const tenant = response.locals.tenantContext;
+  const auth = response.locals.tenantAuth;
+  await clearTenantAvatar(tenant.id, auth.user, { ip: request.ip, requestId: String(request.id) });
   response.status(204).end();
 };

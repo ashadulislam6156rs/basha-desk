@@ -1,35 +1,48 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
+import { CalendarDays, Clock, ShieldCheck } from "lucide-react";
+import { ProfileView } from "@/components/common/profile/profile-view";
+import { formatDate, formatDateTime } from "@/lib/format";
+import {
+  changePlatformPassword,
+  getPlatformAvatarBlob,
+  removePlatformAvatar,
+  updatePlatformProfile,
+  uploadPlatformAvatar,
+} from "../api/platform-auth.api";
 import { usePlatformAuth } from "../hooks/use-platform-auth";
+
+const ME_KEY = ["platform", "auth", "me"] as const;
 
 export function PlatformProfile() {
   const { user } = usePlatformAuth();
+  const queryClient = useQueryClient();
   if (!user) return null;
 
-  const rows = [
-    ["নাম", user.name],
-    ["ইমেইল", user.email],
-    ["ভূমিকা", user.role === "SUPER_ADMIN" ? "সুপার অ্যাডমিন" : user.role.replaceAll("_", " ")],
-    ["অ্যাক্সেস", user.isSuperAdmin ? "পূর্ণ অ্যাক্সেস" : "ভূমিকা-ভিত্তিক অনুমতি"],
-  ];
+  const roleLabel = user.roleNameBn ?? (user.role === "SUPER_ADMIN" ? "সুপার অ্যাডমিন" : user.role.replaceAll("_", " "));
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ME_KEY });
 
   return (
-    <section className="mx-auto max-w-2xl space-y-6">
-      <div className="flex items-center gap-4 rounded-2xl bg-primary p-6 text-primary-foreground">
-        <span aria-hidden="true" className="grid size-16 place-items-center rounded-full bg-primary-foreground/15 text-2xl font-semibold">{user.name.trim().charAt(0).toUpperCase()}</span>
-        <div className="min-w-0">
-          <h1 className="truncate text-2xl font-semibold">{user.name}</h1>
-          <p className="truncate text-sm opacity-80">{user.email}</p>
-        </div>
-      </div>
-      <dl className="divide-y divide-border rounded-2xl border border-border bg-background">
-        {rows.map(([label, value]) => (
-          <div key={label} className="flex items-center justify-between gap-4 px-5 py-4 text-sm">
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className="truncate font-medium">{value}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
+    <ProfileView
+      scope="platform"
+      name={user.name}
+      email={user.email}
+      roleLabel={roleLabel}
+      subtitle="প্ল্যাটফর্ম অ্যাডমিন"
+      avatarVersion={user.avatarVersion}
+      overview={[
+        { icon: ShieldCheck, label: "অ্যাক্সেস", value: user.isSuperAdmin ? "পূর্ণ অ্যাক্সেস" : "ভূমিকা-ভিত্তিক অনুমতি" },
+        { icon: Clock, label: "সর্বশেষ লগইন", value: user.lastLoginAt ? formatDateTime(user.lastLoginAt) : "—" },
+        { icon: CalendarDays, label: "অ্যাকাউন্ট খোলা হয়েছে", value: user.createdAt ? formatDate(user.createdAt) : "—" },
+      ]}
+      api={{
+        loadAvatar: getPlatformAvatarBlob,
+        uploadAvatar: async (file) => { await uploadPlatformAvatar(file); await refresh(); },
+        removeAvatar: async () => { await removePlatformAvatar(); await refresh(); },
+        saveName: async (name) => { queryClient.setQueryData(ME_KEY, await updatePlatformProfile({ name })); },
+        changePassword: changePlatformPassword,
+      }}
+    />
   );
 }

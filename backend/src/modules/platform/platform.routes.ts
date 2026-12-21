@@ -13,6 +13,7 @@ import { platformTenantsRouter } from "../platform-tenants/platform-tenants.rout
 import { platformSupportRouter } from "../platform-support/platform-support.routes.js";
 import { platformOpsRouter } from "../platform-ops/platform-ops.routes.js";
 import { platformOverviewRouter } from "./platform-overview.routes.js";
+import { avatarBody, avatarVersion, passwordChangeSchema, removeAvatarQuietly, sendAvatar, storeAvatar } from "../profile/profile.common.js";
 import { platformWebsiteRouter } from "../platform-website/platform-website.routes.js";
 
 const router = Router();
@@ -172,7 +173,7 @@ router.post("/auth/login", loginRateLimit, async (request, response) => {
   await prisma.platformUser.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   await issueSession(user.id, request, response);
   await audit(user.id, "platform.auth.login", "platform_user", user.id, {}, request);
-  response.json({ user: { id: user.id, email: user.email, name: user.name, role: user.role.code } });
+  response.json({ user: presentPlatformUser(user) });
 });
 
 router.post("/auth/logout", platformAuth, async (_request, response) => {
@@ -181,9 +182,60 @@ router.post("/auth/logout", platformAuth, async (_request, response) => {
   response.status(204).end();
 });
 
+const presentPlatformUser = (user: { id: string; email: string; name: string; avatarKey: string | null; lastLoginAt: Date | null; createdAt: Date; role: { code: string; nameEn: string; nameBn: string; isSuperAdmin: boolean } }) => ({
+  id: user.id, email: user.email, name: user.name, role: user.role.code, roleNameEn: user.role.nameEn, roleNameBn: user.role.nameBn,
+  isSuperAdmin: user.role.isSuperAdmin, avatarVersion: avatarVersion(user.avatarKey), lastLoginAt: user.lastLoginAt, createdAt: user.createdAt,
+});
+
 router.get("/auth/me", platformAuth, (_request, response) => {
-  const user = response.locals.platformUser;
-  response.json({ user: { id: user.id, email: user.email, name: user.name, role: user.role.code, isSuperAdmin: user.role.isSuperAdmin } });
+  response.json({ user: presentPlatformUser(response.locals.platformUser) });
+});
+
+router.patch("/auth/profile", platformAuth, async (request, response) => {
+  const input = z.object({ name: z.string().trim().min(2).max(120) }).parse(request.body);
+  const current = response.locals.platformUser;
+  const user = await prisma.platformUser.update({ where: { id: current.id }, data: { name: input.name }, include: { role: true } });
+  await audit(current.id, "platform.profile.update", "platform_user", current.id, { name: user.name }, request);
+  response.json({ user: presentPlatformUser(user) });
+});
+
+// বর্তমান পাসওয়ার্ড যাচাই করে বদলায়; বর্তমান session বাদে বাকি সব session বাতিল
+router.post("/auth/change-password", platformAuth, loginRateLimit, async (request, response) => {
+  const input = passwordChangeSchema.parse(request.body);
+  const current = response.locals.platformUser;
+  if (!(await bcrypt.compare(input.currentPassword, current.passwordHash))) {
+    throw new AppError(422, "ERR_CURRENT_PASSWORD", "Validation Error", "Current password is incorrect.");
+  }
+  const passwordHash = await bcrypt.hash(input.newPassword, 12);
+  await prisma.$transaction([
+    prisma.platformUser.update({ where: { id: current.id }, data: { passwordHash } }),
+    prisma.platformSession.updateMany({ where: { platformUserId: current.id, id: { not: response.locals.platformSessionId }, revokedAt: null }, data: { revokedAt: new Date() } }),
+  ]);
+  await audit(current.id, "platform.profile.password_change", "platform_user", current.id, {}, request);
+  response.status(204).end();
+});
+
+router.get("/auth/avatar", platformAuth, async (_request, response) => {
+  await sendAvatar(response, response.locals.platformUser.avatarKey);
+});
+
+router.put("/auth/avatar", platformAuth, avatarBody, async (request, response) => {
+  const current = response.locals.platformUser;
+  const key = await storeAvatar(`platform/avatars`, request.body);
+  try {
+    const user = await prisma.platformUser.update({ where: { id: current.id }, data: { avatarKey: key }, include: { role: true } });
+    await audit(current.id, "platform.profile.avatar_set", "platform_user", current.id, {}, request);
+    await removeAvatarQuietly(current.avatarKey);
+    response.json({ user: presentPlatformUser(user) });
+  } catch (error) { await removeAvatarQuietly(key); throw error; }
+});
+
+router.delete("/auth/avatar", platformAuth, async (request, response) => {
+  const current = response.locals.platformUser;
+  await prisma.platformUser.update({ where: { id: current.id }, data: { avatarKey: null } });
+  await audit(current.id, "platform.profile.avatar_remove", "platform_user", current.id, {}, request);
+  await removeAvatarQuietly(current.avatarKey);
+  response.status(204).end();
 });
 
 // Keep invite tokens in POST bodies so access logs never record them in URLs.
@@ -262,7 +314,8 @@ router.get("/audit-logs", async (request, response) => {
       { action: { contains: query.search, mode: "insensitive" } },
       { entityType: { contains: query.search, mode: "insensitive" } },
       { entityId: { contains: query.search, mode: "insensitive" } },
-      { tenantId: { contains: query.search, mode: "insensitive" } },
+      // tenantId একটি UUID কলাম — `contains` চলে না, তাই পুরো UUID লিখলেই মেলানো হয়
+      ...(z.string().uuid().safeParse(query.search).success ? [{ tenantId: query.search }] : []),
       { requestId: { contains: query.search, mode: "insensitive" } },
       { ip: { contains: query.search, mode: "insensitive" } },
       { platformUser: { is: { name: { contains: query.search, mode: "insensitive" } } } },

@@ -6,6 +6,7 @@ import { AppError } from "../../common/app-error.js";
 import { resolveTenantContext } from "../../middleware/tenant-context.js";
 import { requireTenantPermission, requireTenantSession, requireTrustedOrigin } from "../auth/auth.middleware.js";
 import { createRenter, deleteRenter, getRenter, listRenters, revealRenterNid, updateRenter } from "./renters.service.js";
+import { sendStoredFile } from "../documents/documents.http.js";
 import { deleteRenterDocument, documentLimits, getRenterDocument, listRenterDocuments, removeStoredDocument, uploadRenterDocument } from "./renter-documents.service.js";
 import { renterCreateSchema, renterListFilterSchema, renterUpdateSchema } from "./renters.validation.js";
 
@@ -53,13 +54,7 @@ rentersRouter.post("/:id/documents", ...can("renter.edit", true), (req, res, nex
 rentersRouter.get("/:id/documents/:documentId/download", ...can("renter.view"), async (req, res, next) => {
   try {
     const file = await runInTenant(req, res, (tx, actor) => getRenterDocument(tx, actor, id(req), z.string().uuid().parse(req.params.documentId)));
-    res.setHeader("Content-Type", file.document.mimeType);
-    res.setHeader("Cache-Control", "private, no-store");
-    // Storage root is `.data/...`; send() ignores dot-folders by default, so allow them.
-    // filePath is already confined to the storage root by diskPath().
-    res.download(file.filePath, file.document.originalName, { dotfiles: "allow" }, (error) => {
-      if (error && !res.headersSent) next(error);
-    });
+    await sendStoredFile(res, file);
   } catch (error) { next(error); }
 });
 rentersRouter.delete("/:id/documents/:documentId", ...can("renter.edit", true), async (req, res, next) => {

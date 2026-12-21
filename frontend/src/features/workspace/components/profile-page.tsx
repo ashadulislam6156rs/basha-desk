@@ -1,28 +1,43 @@
 "use client";
 
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Building2, Clock, Globe, KeyRound, Layers } from "lucide-react";
+import { ProfileView } from "@/components/common/profile/profile-view";
+import { changePassword, getAvatarBlob, removeAvatar, uploadAvatar } from "@/features/auth/api/auth.api";
 import { useT } from "@/lib/ui-language";
+import { formatNumber } from "@/lib/format";
 import { useWorkspace } from "../use-workspace";
 
 export function ProfilePage() {
-  const { t, language } = useT();
-  const { user, tenant, membership } = useWorkspace();
-  const role = language === "en" ? membership?.role.nameEn : membership?.role.nameBn;
-  const rows: Array<[string, string]> = [
-    [t("নাম", "Name"), user?.name ?? "—"],
-    ["Email", user?.email ?? "—"],
-    ["Phone", user?.phone ?? "—"],
-    ["Role", role ?? membership?.role.nameEn ?? "—"],
-    ["Workspace", tenant?.name ?? "—"],
-    [t("সাইট", "Host"), tenant?.resolvedHost ?? "—"],
-  ];
+  const { language } = useT();
+  const { user, tenant, membership, permissions, updateProfile, refetchProfile, locale } = useWorkspace();
+  if (!user || !tenant || !membership) return null;
+
+  const roleLabel = (language === "en" ? membership.role.nameEn : membership.role.nameBn) || membership.role.nameEn;
+  const propertyCount = membership.propertyIds.length;
+
   return (
-    <div className="mx-auto max-w-2xl space-y-4">
-      <h1 className="text-2xl font-semibold">{t("প্রোফাইল", "Profile")}</h1>
-      <Card>
-        <CardHeader><CardTitle>{user?.name}</CardTitle><CardDescription>{t("আপনার account ও workspace-এর তথ্য।", "Your account and workspace details.")}</CardDescription></CardHeader>
-        <CardContent><dl className="grid gap-3 text-sm sm:grid-cols-2">{rows.map(([label, value]) => <div key={label} className="rounded-xl bg-muted/50 p-4"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 break-words font-medium">{value}</dd></div>)}</dl></CardContent>
-      </Card>
-    </div>
+    <ProfileView
+      scope="tenant"
+      name={user.name}
+      email={user.email}
+      phone={user.phone}
+      roleLabel={roleLabel}
+      subtitle={tenant.name}
+      avatarVersion={user.avatarVersion}
+      overview={[
+        { icon: Building2, label: "ওয়ার্কস্পেস", value: tenant.name },
+        { icon: Globe, label: "সাইট", value: tenant.resolvedHost },
+        { icon: Layers, label: "প্রপার্টির পরিধি", value: membership.scopeAll ? "সব প্রপার্টি" : `${formatNumber(propertyCount, locale)}টি প্রপার্টি` },
+        { icon: KeyRound, label: "অনুমতি", value: `${formatNumber(permissions.length, locale)}টি` },
+        { icon: Clock, label: "সময় অঞ্চল", value: tenant.timezone },
+      ]}
+      api={{
+        loadAvatar: getAvatarBlob,
+        uploadAvatar: async (file) => { await uploadAvatar(file); await refetchProfile(); },
+        removeAvatar: async () => { await removeAvatar(); await refetchProfile(); },
+        saveName: (name) => updateProfile({ name }),
+        changePassword,
+      }}
+    />
   );
 }

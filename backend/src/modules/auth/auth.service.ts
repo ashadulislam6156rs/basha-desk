@@ -3,6 +3,7 @@ import { Prisma, type User } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { AppError } from "../../common/app-error.js";
 import { withTenantTransaction } from "../../db/tenant-transaction.js";
+import { avatarVersion, removeAvatarQuietly, storeAvatar } from "../profile/profile.common.js";
 import type { TenantContext } from "../../middleware/tenant-context.js";
 import type { LoginInput, ProfileUpdateInput } from "./auth.validation.js";
 
@@ -77,7 +78,7 @@ export type TenantMembership = NonNullable<
 
 export function profileData(
   tenant: TenantContext,
-  user: Pick<User, "id" | "name" | "email" | "phone" | "locale" | "theme">,
+  user: Pick<User, "id" | "name" | "email" | "phone" | "locale" | "theme" | "avatarKey">,
   membership: TenantMembership,
   session?: { expiresAt: Date; absoluteExpiresAt: Date },
 ) {
@@ -89,6 +90,7 @@ export function profileData(
       phone: user.phone,
       locale: user.locale,
       theme: user.theme,
+      avatarVersion: avatarVersion(user.avatarKey),
     },
     tenant,
     membership: {
@@ -343,4 +345,47 @@ export async function signOutTenantSession(
       },
     });
   });
+}
+
+/** পাসওয়ার্ড বদল: বর্তমানটি যাচাই করে নতুন hash বসায়; বর্তমান session বাদে বাকি সব session বাতিল। */
+export async function changeTenantPassword(
+  tenantId: string,
+  user: Pick<User, "id" | "passwordHash">,
+  sessionId: string,
+  input: { currentPassword: string; newPassword: string },
+  request: Pick<AuditRequestMetadata, "ip" | "requestId">,
+) {
+  const ok = user.passwordHash ? await bcrypt.compare(input.currentPassword, user.passwordHash) : false;
+  if (!ok) throw new AppError(422, "ERR_CURRENT_PASSWORD", "Validation Error", "Current password is incorrect.");
+  const passwordHash = await bcrypt.hash(input.newPassword, 12);
+  await withTenantTransaction(tenantId, async (tx) => {
+    await tx.user.update({ where: { id: user.id }, data: { passwordHash } });
+    await tx.session.updateMany({ where: { userId: user.id, id: { not: sessionId }, revokedAt: null }, data: { revokedAt: new Date() } });
+    await tx.auditLog.create({
+      data: { tenantId, userId: user.id, actorKind: "USER", action: "profile.password_change", entityType: "user", entityId: user.id, ip: request.ip, requestId: request.requestId },
+    });
+  });
+}
+
+export async function setTenantAvatar(tenantId: string, user: Pick<User, "id" | "avatarKey">, body: unknown, request: Pick<AuditRequestMetadata, "ip" | "requestId">) {
+  const key = await storeAvatar(`${tenantId}/avatars`, body);
+  try {
+    const updated = await withTenantTransaction(tenantId, async (tx) => {
+      const row = await tx.user.update({ where: { id: user.id }, data: { avatarKey: key } });
+      await tx.auditLog.create({ data: { tenantId, userId: user.id, actorKind: "USER", action: "profile.avatar_set", entityType: "user", entityId: user.id, ip: request.ip, requestId: request.requestId } });
+      return row;
+    });
+    await removeAvatarQuietly(user.avatarKey);
+    return updated;
+  } catch (error) { await removeAvatarQuietly(key); throw error; }
+}
+
+export async function clearTenantAvatar(tenantId: string, user: Pick<User, "id" | "avatarKey">, request: Pick<AuditRequestMetadata, "ip" | "requestId">) {
+  const updated = await withTenantTransaction(tenantId, async (tx) => {
+    const row = await tx.user.update({ where: { id: user.id }, data: { avatarKey: null } });
+    await tx.auditLog.create({ data: { tenantId, userId: user.id, actorKind: "USER", action: "profile.avatar_remove", entityType: "user", entityId: user.id, ip: request.ip, requestId: request.requestId } });
+    return row;
+  });
+  await removeAvatarQuietly(user.avatarKey);
+  return updated;
 }
